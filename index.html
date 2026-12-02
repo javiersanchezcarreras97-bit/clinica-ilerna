@@ -222,10 +222,61 @@ function myPassword(){
 function users(){if(me.role!=='profesor')return home();
  const people=db.users.filter(x=>x.role==='alumno');
  content(header('Alumnos y seguimiento','Cuentas registradas en Supabase · cursos académicos y progreso')+
- `<div class="notice">Las cuentas y sus contraseñas se crean o restablecen desde <b>Supabase → Authentication → Users</b>. Los roles y las semanas se asignan con el SQL de configuración; no se modifican desde el HTML público.</div>`+
- `<div class="card"><div class="toolbar"><button id="refreshUsers">Actualizar progreso desde la nube</button><button class="alt" id="exportusers">Exportar listado CSV</button></div><div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Curso</th><th>Semana</th><th>Pacientes</th><th>Citas</th><th>Documentos</th></tr></thead><tbody>${people.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.login)}</td><td>${esc(u.course_id||'—')}</td><td>${fmt(u.start)} – ${fmt(u.end)}</td><td>${db.patients.filter(x=>x.owner===u.id).length}</td><td>${db.appointments.filter(x=>x.owner===u.id).length}</td><td>${db.documents.filter(x=>x.owner===u.id).length}</td></tr>`).join('')}</tbody></table></div></div>`);
- bind('refreshUsers',()=>cloudRefresh(true));bind('exportusers',()=>download('usuarios_ilerna.csv','nombre;usuario;curso;inicio;fin\n'+people.map(x=>[x.name,x.login,x.course_id,x.start,x.end].join(';')).join('\n'),'text/csv'));
+ `<div class="notice">Puedes restablecer las contraseñas desde esta pantalla. No puedes consultar contraseñas anteriores. Para activar esta función despliega la Edge Function <b>ilerna-reset-password</b> en Supabase.</div>`+
+ `<div class="card"><div class="toolbar"><button id="refreshUsers">Actualizar progreso desde la nube</button><button class="alt" id="exportusers">Exportar listado CSV</button></div><div class="tablewrap"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Curso</th><th>Semana</th><th>Pacientes</th><th>Citas</th><th>Documentos</th><th>Acceso</th></tr></thead><tbody>${people.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.login)}</td><td>${esc(u.course_id||'—')}</td><td>${fmt(u.start)} – ${fmt(u.end)}</td><td>${db.patients.filter(x=>x.owner===u.id).length}</td><td>${db.appointments.filter(x=>x.owner===u.id).length}</td><td>${db.documents.filter(x=>x.owner===u.id).length}</td><td><button type="button" class="alt small" data-reset-user="${esc(u.login)}">Restablecer contraseña</button></td></tr>`).join('')}</tbody></table></div></div>`);
+ bind('refreshUsers',()=>cloudRefresh(true));bind('exportusers',()=>download('usuarios_ilerna.csv','nombre;usuario;curso;inicio;fin\n'+people.map(x=>[x.name,x.login,x.course_id,x.start,x.end].join(';')).join('\n'),'text/csv'));document.querySelectorAll('[data-reset-user]').forEach(btn=>btn.onclick=()=>teacherResetPassword(btn.dataset.resetUser));
 }
+
+function teacherResetPassword(username){
+ if(me?.role!=='profesor')return;
+ const pupil=db.users.find(u=>u.login===username&&u.role==='alumno');if(!pupil)return;
+ const dlg=modal('Restablecer contraseña · '+pupil.name,
+  '<div class="notice">La contraseña anterior del alumno dejará de funcionar. Comparte la nueva únicamente con él o ella.</div>'+
+  '<div class="formgrid">'+field('teacherResetNew','Contraseña provisional nueva','','text','required minlength="12" maxlength="128" autocomplete="off" spellcheck="false"')+
+  '<div><label>Generador seguro</label><button type="button" class="alt" id="teacherResetGenerate">Generar contraseña</button></div></div>'+
+  '<p class="muted" id="teacherResetStatus" role="status">Mínimo 12 caracteres, mayúsculas, minúsculas y números.</p>',()=>false);
+ const input=dlg.querySelector('#f_teacherResetNew'),status=dlg.querySelector('#teacherResetStatus');
+ dlg.querySelector('#teacherResetGenerate').onclick=()=>{
+   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+   const nums=new Uint32Array(20);crypto.getRandomValues(nums);
+   input.value='Ilerna9A!'+Array.from(nums,n=>alphabet[n%alphabet.length]).join('');
+   status.textContent='Contraseña generada. Puedes editarla antes de guardar.';
+ };
+ const form=dlg.querySelector('#modform');
+ form.onsubmit=async ev=>{
+   ev.preventDefault();
+   const password=input.value;
+   if(password.length<12||password.length>128||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/\d/.test(password)){
+     status.textContent='La contraseña debe tener entre 12 y 128 caracteres, mayúsculas, minúsculas y números.';return
+   }
+   if(!confirm('¿Confirmas que quieres restablecer la contraseña de '+pupil.name+'? Su contraseña anterior dejará de funcionar.'))return;
+   const submit=form.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent='Actualizando…';
+   try{
+     const {data,error}=await cloudClient.functions.invoke('ilerna-reset-password',{body:{username,password}});
+     if(error){let message=error.message||'Error de conexión';
+       try{const response=error.context;if(response?.json){const body=await response.json();message=body.error||message}}catch{}
+       throw Error(message);
+     }
+     if(!data?.ok)throw Error(data?.error||'No se ha confirmado el cambio.');
+     const newPassword=password;
+     dlg.remove();
+     const done=document.createElement('div');done.className='modalback';
+     done.innerHTML='<div class="modal"><div class="modalhead"><h2>Contraseña restablecida</h2><button class="alt" data-close>Cerrar</button></div>'+
+       '<p>La contraseña provisional de <b>'+esc(pupil.name)+'</b> se ha actualizado.</p>'+
+       '<div class="notice">Usuario: <b>'+esc(username)+'</b><br>Contraseña provisional: <b id="tempPassValue"></b></div>'+
+       '<div class="actions"><button type="button" id="teacherCopyReset">Copiar usuario y contraseña</button></div>'+
+       '<p class="muted">Comparte estos datos únicamente con el alumno. No quedan guardados en el listado de usuarios.</p></div>';
+     document.body.appendChild(done);
+     done.querySelector('#tempPassValue').textContent=newPassword;
+     done.querySelector('[data-close]').onclick=()=>done.remove();
+     done.querySelector('#teacherCopyReset').onclick=async()=>{
+       try{await navigator.clipboard.writeText('Usuario: '+username+'\nContraseña provisional: '+newPassword);alert('Credenciales copiadas. Envíalas por un canal privado.')}
+       catch{alert('Selecciona y copia manualmente los datos.')}
+     };
+   }catch(error){status.textContent='No se ha podido restablecer: '+error.message;submit.disabled=false;submit.textContent='Guardar'}
+ };
+}
+
 function settings(){let c=db.settings.company;content(header('Configuración maestra','Empresa ficticia, profesionales y catálogo de tratamientos')+`<div class="card"><h2>Empresa</h2>${infoTable(Object.entries(c))}</div><div class="card"><h2>Profesionales y gabinetes</h2>${infoTable(profs().map(p=>[p.nombre,p.funcion+' · '+p.gabinete]))}</div><div class="card"><h2>Catálogo de tratamientos</h2><div class="tablewrap"><table><tr><th>Código</th><th>Tratamiento</th><th>Duración</th><th>Precio</th><th>IVA educativo</th><th>Profesionales</th></tr>${trts().map(t=>`<tr><td>${t.codigo}</td><td>${esc(t.nombre)}</td><td>${t.duracion_min} min</td><td>${money(t.precio_eur)}</td><td>${esc(t.iva_docente)}</td><td>${esc(t.profesionales)}</td></tr>`).join('')}</table></div></div><div class="card"><h2>Compañías y coberturas</h2>${db.settings.mutuas.map(m=>`<p><b>${esc(m.nombre)}</b> · Descuento general ${Math.round(m.descuento*100)} % · Cubiertos ${esc(m.cubiertos.join(', ')||'Ninguno')}${m.limite_anual?' · Limpieza anual cubierta (simplificación)':''}</p>`).join('')}</div><div class="card"><h2>Copias de seguridad y portabilidad</h2><div class="toolbar"><button id="backup">Descargar copia JSON</button><button id="backupverify" class="alt">He comprobado el archivo descargado</button><button id="restore" class="alt">Importar copia</button><input id="restorefile" type="file" accept=".json,application/json" style="display:none"></div><p class="muted">Exportar no sustituye una copia segura centralizada. Importar reemplaza los datos locales de este navegador.</p></div>`);bind('backup',()=>{download('Clinica_ILERNA_copia_'+today()+'.json',JSON.stringify(cloudSafeExport(),null,2),'application/json');db.backupLogs.push({date:today(),user:me.id});save('Exportar datos','Copia local')});bind('backupverify',()=>{if(!confirm('¿Has localizado y abierto el archivo JSON descargado en tu dispositivo? Confirma solo después de comprobarlo.'))return;db.backupLogs.push({date:today(),user:me.id,verified:true});save('Verificación de copia','El usuario confirma que ha localizado y abierto el archivo JSON');alert('Confirmación registrada. Se incluirá como evidencia en la actividad 10.');});bind('restore',()=>alert('La restauración directa está deshabilitada en la nube para evitar sobrescribir registros de otros usuarios. Conserva el JSON y solicita ayuda al profesor.'));$('#restorefile').onchange=async e=>{alert('Restauración no disponible en la versión online.');return;if(!confirm('¿Sustituir todos los datos locales por la copia?'))return;try{let v=JSON.parse(await e.target.files[0].text());if(!v.users||!v.patients||!v.appointments)throw Error('Datos incompatibles');db=v;save('Importar copia','Restauración local');me=db.users.find(u=>u.id===me.id)||null;me?shell():login()}catch(err){alert('Copia no válida: '+err.message)}};bind('editcompany',()=>{alert('En la versión online, la configuración de empresa se modifica en los archivos del proyecto para que todos compartan los mismos valores.');return;let body='<div class="formgrid">'+Object.entries(c).map(([k,v],i)=>field('company'+i,k,v)).join('')+'</div>';modal('Editar empresa ficticia',body,()=>{Object.keys(c).forEach((k,i)=>c[k]=val('company'+i));save('Editar empresa','Configuración');settings()},true)})}
 function logs(){if(me.role!=='profesor')return home();content(header('Registro de operaciones','Historial de la simulación local')+listTable(db.logs,[['Fecha',x=>x.when],['Usuario',x=>uname(x.by)],['Acción',x=>x.what],['Detalle',x=>x.detail]],[]))}
 function download(name,text,mime='text/plain'){let blob=new Blob(['\ufeff',text],{type:mime+';charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
