@@ -107,7 +107,7 @@ function appointmentForm(existing=null,prefill={}){
   if(!patient||!date||!time||!prof||!tcode){alert('Completa paciente, fecha, hora, profesional y tratamiento.');return false}
   const tr=tt(tcode),duration=Number(tr?.duracion_min||30);
   const allowed=(tr?.profesionales||'').split('/').map(x=>x.trim());
-  if(allowed.length&&allowed[0]&&!allowed.includes(prof)&&!allowed.some(x=>/quien|hueco|todos/i.test(x))){alert('Este tratamiento corresponde a '+(tr?.profesionales||'otro profesional')+'. Selecciona un profesional permitido.');return false}
+  if(allowed.length&&allowed[0]&&!allowed.includes(prof)&&!allowed.some(x=>/^(disponible|cualquiera|todos|todos los profesionales)$/i.test(x)||/quien|hueco/i.test(x))){alert('Este tratamiento corresponde a '+(tr?.profesionales||'otro profesional')+'. Selecciona un profesional permitido.');return false}
   if(status!=='Anulada'){
    const startMinutes=mins(time),finish=startMinutes+duration;
    if(startMinutes<9*60||finish>20*60){alert('La cita debe estar dentro de 09:00 a 20:00. Revisa la hora y duración.');return false}
