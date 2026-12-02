@@ -107,7 +107,12 @@ function appointmentForm(existing=null,prefill={}){
   if(!patient||!date||!time||!prof||!tcode){alert('Completa paciente, fecha, hora, profesional y tratamiento.');return false}
   const tr=tt(tcode),duration=Number(tr?.duracion_min||30);
   const allowed=(tr?.profesionales||'').split('/').map(x=>x.trim());
-  if(allowed.length&&allowed[0]&&!allowed.includes(prof)&&!allowed.some(x=>/^(disponible|cualquiera|todos|todos los profesionales)$/i.test(x)||/quien|hueco/i.test(x))){alert('Este tratamiento corresponde a '+(tr?.profesionales||'otro profesional')+'. Selecciona un profesional permitido.');return false}
+  // T13 (urgencias) admite cualquiera de los profesionales existentes de la clínica.
+  // No depender de etiquetas de catálogo como «Disponible», que pueden variar.
+  const validProfessional=profs().some(p=>p.codigo===prof);
+  if(!validProfessional){alert('Selecciona un profesional de la clínica.');return false}
+  const anyProfessional=tcode==='T13'||allowed.some(x=>/^(disponible|cualquiera|todos|todos los profesionales)$/i.test(x)||/quien|hueco/i.test(x));
+  if(!anyProfessional&&allowed.length&&allowed[0]&&!allowed.includes(prof)){alert('Este tratamiento corresponde a '+(tr?.profesionales||'otro profesional')+'. Selecciona un profesional permitido.');return false}
   if(status!=='Anulada'){
    const startMinutes=mins(time),finish=startMinutes+duration;
    if(startMinutes<9*60||finish>20*60){alert('La cita debe estar dentro de 09:00 a 20:00. Revisa la hora y duración.');return false}
@@ -118,7 +123,7 @@ function appointmentForm(existing=null,prefill={}){
   else db.appointments.push({id:uid(),owner:me.id,patient,date,time,prof,tcode,status,notes});
   week=monday(date);agendaDay=date;save(editing?'Modificar cita':'Crear cita',`${date} ${time} ${tcode}`);agenda();
  });
- function update(){let tr=tt(dialog.querySelector('#f_tcode')?.value);let pro=dialog.querySelector('#f_prof')?.value;let duration=tr?.duracion_min||30;let helper=dialog.querySelector('#apptinfo');if(helper)helper.textContent=`Duración: ${duration} min · Precio de referencia: ${money(tr?.precio_eur||0)} · Profesional recomendado: ${tr?.profesionales||'consultar catálogo'}`}
+ function update(){let tr=tt(dialog.querySelector('#f_tcode')?.value);let pro=dialog.querySelector('#f_prof')?.value;let duration=tr?.duracion_min||30;let helper=dialog.querySelector('#apptinfo');if(helper)helper.textContent=`Duración: ${duration} min · Precio de referencia: ${money(tr?.precio_eur||0)} · Profesional recomendado: ${tr?.codigo==='T13'?'Cualquiera de los tres, si tiene hueco libre':tr?.profesionales||'consultar catálogo'}`}
  dialog.querySelector('#f_tcode')?.addEventListener('change',update);dialog.querySelector('#f_prof')?.addEventListener('change',update);update();
 }
 
