@@ -658,10 +658,18 @@ function evaluatePractice(studentId,index){
   add('Identificación de P01 a P08 en código u observaciones',1,n===8,detail(n,8)+' con identificador válido');
   const monday=weekly.filter(a=>a.date===user.start);
   add('Al menos seis citas del lunes',2,monday.length>=6,monday.length+' citas el lunes');
-  add('Cita de P05 anulada',1,forPatient(appointments,'P05').some(a=>a.status==='Anulada'),
-   forPatient(appointments,'P05').filter(a=>a.status==='Anulada').length+' citas anuladas');
-  add('P05 con cita el miércoles',2,forPatient(appointments,'P05').some(a=>a.date===plus(user.start,2)&&a.status!=='Anulada'),
-   'Miércoles: '+fmt(plus(user.start,2)));
+  // No confundir "sin código P05" con "el alumno no anuló/reprogramó".
+  // Si faltan identificadores pero existe actividad de agenda, derivar al profesor.
+  const p05=patient('P05'),uncodedWithAppointments=!p05&&patients.length>=8&&appointments.length>0;
+  if(uncodedWithAppointments){
+   review('Comprobar anulación de P05',1,'Hay pacientes y citas, pero ninguno identificado inequívocamente como P05. Revisar la ficha y las anulaciones.');
+   review('Comprobar traslado de P05 al miércoles',2,'Existen citas, pero no puede relacionarse con seguridad P05 sin un código identificador correcto.');
+  }else{
+   add('Cita de P05 anulada',1,forPatient(appointments,'P05').some(a=>a.status==='Anulada'),
+    forPatient(appointments,'P05').filter(a=>a.status==='Anulada').length+' citas anuladas');
+   add('P05 con cita el miércoles',2,forPatient(appointments,'P05').some(a=>a.date===plus(user.start,2)&&a.status!=='Anulada'),
+    'Miércoles: '+fmt(plus(user.start,2)));
+  }
   review('Verificar orden real de operaciones, iniciales y distribución de profesionales',2,'La ficha y el estado actual no prueban por sí solos cuándo se anuló o reprogramó.');
   break;
  }
