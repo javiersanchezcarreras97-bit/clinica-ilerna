@@ -56,7 +56,7 @@ html{-webkit-text-size-adjust:100%}button,input,select,textarea{touch-action:man
 const S=window.ILERNA_SEED,cfg=S.cfg,students=S.students;const KEY='clinica_ilerna_v2_local';let db,me=null,page='inicio',week=null;const $=q=>document.querySelector(q),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>Number(n||0),money=n=>num(n).toLocaleString('es-ES',{style:'currency',currency:'EUR'}),fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString('es-ES'):'—',today=()=>new Date().toISOString().slice(0,10),uid=()=>globalThis.crypto?.randomUUID?.()||('id'+Date.now()+Math.random()),monday=s=>{let d=new Date(s+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10)},plus=(s,n)=>{let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)},euros=n=>Math.round(num(n)*100)/100;
 const ACT=['Mis pacientes y mi agenda','Cierre de semana: listados y resúmenes','Citación de pacientes','Factura sin errores','Modalidades de pago','Caja: cobros y cierre','Nuevos pacientes y protección de datos','Consultas de base de datos','Actualización y depuración','Copias de seguridad','Documentos clínicos','Registro en la historia clínica','Informes de tratamientos','Consentimiento informado','Conservación de productos','Recepción y colocación de pedidos'];const RA=['RA1 c','RA1 d','RA2 e','RA2 h','RA2 i','RA2 j','RA3 b','RA3 c','RA3 d','RA3 e','RA4 c','RA4 d','RA4 e','RA4 f','RA6 f','RA6 g'];
 const INIT_ITEMS=[['Guantes nitrilo M','Armario'],['Guantes nitrilo S','Armario'],['Mascarillas quirúrgicas','Armario'],['Anestésico local','Armario'],['Composite tono A2','Armario'],['Alginato','Armario'],['Gel blanqueador','Nevera N1'],['Hipoclorito sódico','Químicos Z'],['Barniz de flúor','Armario'],['Bolsas esterilización','Armario'],['Desinfectante superficies','Químicos Z'],['Cemento provisional','Armario'],['Silicona impresión','Armario']];
-function initial(){return {users:[],patients:[],appointments:[],budgets:[],invoices:[],payments:[],histories:[],documents:[],products:[],movements:[],temperatures:[],backupLogs:[],grades:[],logs:[],settings:{name:'Clínica ILERNA Córdoba',company:cfg.empresa,professionals:cfg.profesionales,treatments:structuredClone(cfg.tratamientos),mutuas:structuredClone(cfg.mutuas)}}}
+function initial(){return {users:[],patients:[],appointments:[],budgets:[],invoices:[],payments:[],histories:[],documents:[],products:[],movements:[],temperatures:[],backupLogs:[],grades:[],logs:[],settings:{name:'Clínica ILERNA Córdoba',company:cfg.empresa,professionals:structuredClone(cfg.profesionales),treatments:structuredClone(cfg.tratamientos),mutuas:structuredClone(cfg.mutuas)}}}
 function load(){db=initial()}
 function save(what='',detail=''){
  if(what){db.logs.unshift({id:uid(),by:me?.id||'sistema',when:new Date().toLocaleString('es-ES'),what,detail});db.logs=db.logs.slice(0,1500)}
@@ -94,7 +94,7 @@ function appointmentForm(existing=null,prefill={}){
  const start=prefill.date||a.date||agendaDay||week||monday(today());
  const treatment=prefill.tcode||a.tcode||'T01';
  const professional=prefill.prof||a.prof||profs()[0]?.codigo||'';
- let body=`<div class="notice">Cita en clínica simulada · ${esc(me.role==='alumno'?me.name:'Profesor')}. Los registros se guardan en este navegador.</div><div class="formgrid">`+
+ let body=`<div class="notice">Cita en clínica simulada · ${esc(me.role==='alumno'?me.name:'Profesor')}. Los registros se guardan en tu espacio de Supabase.</div><div class="formgrid">`+
  sel('patient','Paciente',ownP.map(p=>[p.id,`${p.name} · ${p.code||'sin código'}`]),prefill.patient||a.patient||ownP[0].id)+
  field('date','Fecha de la cita',start,'date','required')+
  field('time','Hora',prefill.time||a.time||'09:00','time','required')+
@@ -115,8 +115,9 @@ function appointmentForm(existing=null,prefill={}){
   if(!anyProfessional&&allowed.length&&allowed[0]&&!allowed.includes(prof)){alert('Este tratamiento corresponde a '+(tr?.profesionales||'otro profesional')+'. Selecciona un profesional permitido.');return false}
   if(status!=='Anulada'){
    const startMinutes=mins(time),finish=startMinutes+duration;
-   if(startMinutes<9*60||finish>20*60){alert('La cita debe estar dentro de 09:00 a 20:00. Revisa la hora y duración.');return false}
-   const conflict=db.appointments.find(x=>x.id!==a.id&&x.date===date&&x.prof===prof&&x.status!=='Anulada'&&mins(x.time)<finish&&mins(x.time)+Number(tt(x.tcode)?.duracion_min||30)>startMinutes);
+   const schedule=scheduleFor(prof,date);
+   if(!schedule.active||startMinutes<mins(schedule.start)||finish>mins(schedule.end)){alert('La cita debe respetar el horario configurado del profesional para ese día ('+(schedule.active?schedule.start+'–'+schedule.end:'no trabaja')+').');return false}
+   const conflict=db.appointments.find(x=>x.id!==a.id&&x.owner===me.id&&x.date===date&&x.prof===prof&&x.status!=='Anulada'&&mins(x.time)<finish&&mins(x.time)+Number(tt(x.tcode)?.duracion_min||30)>startMinutes);
    if(conflict){alert('El profesional ya tiene una cita que se solapa: '+fmt(conflict.date)+' '+conflict.time+'.');return false}
   }
   if(editing){if(!owned(a)){alert('No tienes permiso para modificar esta cita.');return false}Object.assign(a,{patient,date,time,prof,tcode,status,notes})}
@@ -291,7 +292,7 @@ async function savePersonalCatalog(){
  cloudLastUploaded.set(me.id,JSON.stringify(data));
  cloudWorkspaces.set(me.id,{owner_id:cloudProfile.id,username:me.id,data});
  cloudPending=false;
- cloudNotice('Compañías y tarifas guardadas en tu espacio individual');
+ cloudNotice('Configuración guardada en tu espacio individual');
 }
 function editTreatmentPrice(code){
  if(!me)return;
@@ -340,7 +341,39 @@ function editPrivateCompany(originalName){
  };
 }
 
-function settings(){let c=db.settings.company;content(header('Configuración maestra','Empresa ficticia, profesionales y catálogo de tratamientos')+`<div class="notice">Cada alumno y el profesor tienen su propio catálogo de compañías y tarifas. Los cambios se guardan en tu espacio individual de Supabase y no modifican las tarifas de otros usuarios. Los documentos ya emitidos conservan sus totales registrados.</div>`+`<div class="card"><h2>Empresa</h2>${infoTable(Object.entries(c))}</div><div class="card"><h2>Profesionales y gabinetes</h2>${infoTable(profs().map(p=>[p.nombre,p.funcion+' · '+p.gabinete]))}</div><div class="card"><h2>Catálogo de tratamientos</h2><div class="tablewrap"><table><tr><th>Código</th><th>Tratamiento</th><th>Duración</th><th>Precio</th><th>IVA educativo</th><th>Profesionales</th><th>Acciones</th></tr>${trts().map(t=>`<tr><td>${t.codigo}</td><td>${esc(t.nombre)}</td><td>${t.duracion_min} min</td><td>${money(t.precio_eur)}</td><td>${esc(t.iva_docente)}</td><td>${esc(t.profesionales)}</td><td><button class="alt small" data-edit-tariff="${esc(t.codigo)}">Modificar precio</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Compañías y coberturas</h2><div class="toolbar"><button id="addCompany">+ Añadir compañía</button></div>${db.settings.mutuas.map(m=>`<p><b>${esc(m.nombre)}</b> ${m.active===false?'(Inactiva)':''} · Descuento general ${Math.round(m.descuento*100)} % · Cubiertos ${esc((m.cubiertos||[]).join(', ')||'Ninguno')} · Precios concertados: ${Object.keys(m.precios_especiales||{}).length}${m.limite_anual?' · Limpieza anual cubierta (simplificación)':''} <button class="alt small" data-edit-company="${esc(m.nombre)}">Editar compañía</button></p>`).join('')}</div><div class="card"><h2>Copias de seguridad y portabilidad</h2><div class="toolbar"><button id="backup">Descargar copia JSON</button><button id="backupverify" class="alt">He comprobado el archivo descargado</button><button id="restore" class="alt">Importar copia</button><input id="restorefile" type="file" accept=".json,application/json" style="display:none"></div><p class="muted">Exportar no sustituye una copia segura centralizada. Importar reemplaza los datos locales de este navegador.</p></div>`);bind('backup',()=>{download('Clinica_ILERNA_copia_'+today()+'.json',JSON.stringify(cloudSafeExport(),null,2),'application/json');db.backupLogs.push({date:today(),user:me.id});save('Exportar datos','Copia local')});bind('backupverify',()=>{if(!confirm('¿Has localizado y abierto el archivo JSON descargado en tu dispositivo? Confirma solo después de comprobarlo.'))return;db.backupLogs.push({date:today(),user:me.id,verified:true});save('Verificación de copia','El usuario confirma que ha localizado y abierto el archivo JSON');alert('Confirmación registrada. Se incluirá como evidencia en la actividad 10.');});bind('addCompany',()=>editPrivateCompany());document.querySelectorAll('[data-edit-company]').forEach(x=>x.onclick=()=>editPrivateCompany(x.dataset.editCompany));document.querySelectorAll('[data-edit-tariff]').forEach(x=>x.onclick=()=>editTreatmentPrice(x.dataset.editTariff));bind('restore',()=>alert('La restauración directa está deshabilitada en la nube para evitar sobrescribir registros de otros usuarios. Conserva el JSON y solicita ayuda al profesor.'));$('#restorefile').onchange=async e=>{alert('Restauración no disponible en la versión online.');return;if(!confirm('¿Sustituir todos los datos locales por la copia?'))return;try{let v=JSON.parse(await e.target.files[0].text());if(!v.users||!v.patients||!v.appointments)throw Error('Datos incompatibles');db=v;save('Importar copia','Restauración local');me=db.users.find(u=>u.id===me.id)||null;me?shell():login()}catch(err){alert('Copia no válida: '+err.message)}};bind('editcompany',()=>{alert('En la versión online, la configuración de empresa se modifica en los archivos del proyecto para que todos compartan los mismos valores.');return;let body='<div class="formgrid">'+Object.entries(c).map(([k,v],i)=>field('company'+i,k,v)).join('')+'</div>';modal('Editar empresa ficticia',body,()=>{Object.keys(c).forEach((k,i)=>c[k]=val('company'+i));save('Editar empresa','Configuración');settings()},true)})}
+
+const SCHEDULE_DAYS=[['1','Lunes'],['2','Martes'],['3','Miércoles'],['4','Jueves'],['5','Viernes'],['6','Sábado'],['0','Domingo']];
+function scheduleFor(prof,date){
+ const wd=String(new Date(date+'T12:00:00').getDay());
+ const entry=profs().find(p=>p.codigo===prof)?.horario?.[wd];
+ if(entry)return entry;
+ return {active:wd!=='0'&&wd!=='6',start:'09:00',end:'20:00'};
+}
+function editProfessionalSchedule(code){
+ if(!me)return;
+ const professional=profs().find(p=>p.codigo===code);if(!professional)return;
+ const body='<div class="notice">Horario individual de '+esc(professional.nombre)+'. Únicamente afecta a tu cuenta y a las citas que programes. No altera los horarios de tus compañeros.</div>'+
+ '<div class="tablewrap"><table><thead><tr><th>Día</th><th>Trabaja</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>'+
+ SCHEDULE_DAYS.map(([day,label])=>{const entry=professional.horario?.[day]||{active:day!=='0'&&day!=='6',start:'09:00',end:'20:00'};return '<tr><td>'+label+'</td><td><input type="checkbox" data-workday="'+day+'" '+(entry.active?'checked':'')+' style="width:auto"></td><td><input type="time" data-start="'+day+'" value="'+esc(entry.start)+'"></td><td><input type="time" data-end="'+day+'" value="'+esc(entry.end)+'"></td></tr>'}).join('')+
+ '</tbody></table></div><p class="muted">Las citas existentes no se eliminan si reduces el horario. Revísalas manualmente antes de guardar.</p>';
+ const dlg=modal('Horario · '+professional.nombre,body,()=>false,true);
+ const form=dlg.querySelector('#modform');
+ form.onsubmit=async ev=>{
+  ev.preventDefault();const next={};
+  for(const [day] of SCHEDULE_DAYS){
+   const active=dlg.querySelector('[data-workday="'+day+'"]').checked;
+   const start=dlg.querySelector('[data-start="'+day+'"]').value,end=dlg.querySelector('[data-end="'+day+'"]').value;
+   if(active&&(!start||!end||mins(start)>=mins(end))){alert('Revisa el horario del día '+SCHEDULE_DAYS.find(x=>x[0]===day)[1]+'.');return}
+   next[day]={active,start:start||'09:00',end:end||'20:00'};
+  }
+  const old=structuredClone(professional.horario||{});professional.horario=next;
+  const btn=form.querySelector('button[type="submit"]');btn.disabled=true;
+  try{await savePersonalCatalog();dlg.remove();settings()}
+  catch(err){professional.horario=old;btn.disabled=false;alert('No se ha podido guardar el horario: '+err.message)}
+ };
+}
+
+function settings(){let c=db.settings.company;content(header('Configuración maestra','Empresa ficticia, profesionales y catálogo de tratamientos')+`<div class="notice">Cada usuario tiene sus propias compañías, tarifas y horarios profesionales. Los cambios se guardan en tu espacio individual de Supabase y no modifican las tarifas de otros usuarios. Los documentos ya emitidos conservan sus totales registrados.</div>`+`<div class="card"><h2>Empresa</h2>${infoTable(Object.entries(c))}</div><div class="card"><h2>Profesionales y gabinetes</h2><p class="muted">Personaliza los horarios sin modificar los de tus compañeros.</p><div class="tablewrap"><table><tr><th>Profesional</th><th>Gabinete</th><th>Horario</th></tr>${profs().map(p=>`<tr><td>${esc(p.nombre)} · ${esc(p.funcion)}</td><td>${esc(p.gabinete)}</td><td><button class="alt small" data-edit-schedule="${esc(p.codigo)}">Modificar horario</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Catálogo de tratamientos</h2><div class="tablewrap"><table><tr><th>Código</th><th>Tratamiento</th><th>Duración</th><th>Precio</th><th>IVA educativo</th><th>Profesionales</th><th>Acciones</th></tr>${trts().map(t=>`<tr><td>${t.codigo}</td><td>${esc(t.nombre)}</td><td>${t.duracion_min} min</td><td>${money(t.precio_eur)}</td><td>${esc(t.iva_docente)}</td><td>${esc(t.profesionales)}</td><td><button class="alt small" data-edit-tariff="${esc(t.codigo)}">Modificar precio</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Compañías y coberturas</h2><div class="toolbar"><button id="addCompany">+ Añadir compañía</button></div>${db.settings.mutuas.map(m=>`<p><b>${esc(m.nombre)}</b> ${m.active===false?'(Inactiva)':''} · Descuento general ${Math.round(m.descuento*100)} % · Cubiertos ${esc((m.cubiertos||[]).join(', ')||'Ninguno')} · Precios concertados: ${Object.keys(m.precios_especiales||{}).length}${m.limite_anual?' · Limpieza anual cubierta (simplificación)':''} <button class="alt small" data-edit-company="${esc(m.nombre)}">Editar compañía</button></p>`).join('')}</div><div class="card"><h2>Copias de seguridad y portabilidad</h2><div class="toolbar"><button id="backup">Descargar copia JSON</button><button id="backupverify" class="alt">He comprobado el archivo descargado</button><button id="restore" class="alt">Importar copia</button><input id="restorefile" type="file" accept=".json,application/json" style="display:none"></div><p class="muted">Exportar no sustituye una copia segura centralizada. Importar reemplaza los datos locales de este navegador.</p></div>`);bind('backup',()=>{download('Clinica_ILERNA_copia_'+today()+'.json',JSON.stringify(cloudSafeExport(),null,2),'application/json');db.backupLogs.push({date:today(),user:me.id});save('Exportar datos','Copia local')});bind('backupverify',()=>{if(!confirm('¿Has localizado y abierto el archivo JSON descargado en tu dispositivo? Confirma solo después de comprobarlo.'))return;db.backupLogs.push({date:today(),user:me.id,verified:true});save('Verificación de copia','El usuario confirma que ha localizado y abierto el archivo JSON');alert('Confirmación registrada. Se incluirá como evidencia en la actividad 10.');});bind('addCompany',()=>editPrivateCompany());document.querySelectorAll('[data-edit-company]').forEach(x=>x.onclick=()=>editPrivateCompany(x.dataset.editCompany));document.querySelectorAll('[data-edit-tariff]').forEach(x=>x.onclick=()=>editTreatmentPrice(x.dataset.editTariff));document.querySelectorAll('[data-edit-schedule]').forEach(x=>x.onclick=()=>editProfessionalSchedule(x.dataset.editSchedule));bind('restore',()=>alert('La restauración directa está deshabilitada en la nube para evitar sobrescribir registros de otros usuarios. Conserva el JSON y solicita ayuda al profesor.'));$('#restorefile').onchange=async e=>{alert('Restauración no disponible en la versión online.');return;if(!confirm('¿Sustituir todos los datos locales por la copia?'))return;try{let v=JSON.parse(await e.target.files[0].text());if(!v.users||!v.patients||!v.appointments)throw Error('Datos incompatibles');db=v;save('Importar copia','Restauración local');me=db.users.find(u=>u.id===me.id)||null;me?shell():login()}catch(err){alert('Copia no válida: '+err.message)}};bind('editcompany',()=>{alert('En la versión online, la configuración de empresa se modifica en los archivos del proyecto para que todos compartan los mismos valores.');return;let body='<div class="formgrid">'+Object.entries(c).map(([k,v],i)=>field('company'+i,k,v)).join('')+'</div>';modal('Editar empresa ficticia',body,()=>{Object.keys(c).forEach((k,i)=>c[k]=val('company'+i));save('Editar empresa','Configuración');settings()},true)})}
 function logs(){if(me.role!=='profesor')return home();content(header('Registro de operaciones','Historial de la simulación local')+listTable(db.logs,[['Fecha',x=>x.when],['Usuario',x=>uname(x.by)],['Acción',x=>x.what],['Detalle',x=>x.detail]],[]))}
 function download(name,text,mime='text/plain'){let blob=new Blob(['\ufeff',text],{type:mime+';charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 
@@ -506,7 +539,7 @@ function cloudCurrentWorkspace(username){let v={};for(const k of CLOUD_COLLECTIO
  // Los catálogos de alumnos ajenos se preservan literalmente: no copiar la configuración del profesor.
  const ownCatalog=username===me?.id;
  const storedCatalog=cloudWorkspaces.get(username)?.data?.catalog;
- if(ownCatalog)v.catalog={treatments:structuredClone(db.settings.treatments),mutuas:structuredClone(db.settings.mutuas)};
+ if(ownCatalog)v.catalog={professionals:structuredClone(db.settings.professionals),treatments:structuredClone(db.settings.treatments),mutuas:structuredClone(db.settings.mutuas)};
  else if(storedCatalog)v.catalog=storedCatalog;
  return v}
 function cloudSafeExport(){let out={};for(const k of CLOUD_COLLECTIONS)out[k]=db[k].filter(x=>me.role==='profesor'||cloudOwner(k,x)===me.id);out.settings=db.settings;out.exported_at=new Date().toISOString();out.course_id=cloudProfile.course_id;return out}
@@ -539,6 +572,7 @@ async function cloudRead(){
  // Cada usuario carga exclusivamente sus tarifas y compañías desde su propio workspace.
  const ownCatalog=cloudWorkspaces.get(cloudProfile.username)?.data?.catalog;
  if(ownCatalog){
+   if(Array.isArray(ownCatalog.professionals)&&ownCatalog.professionals.length)db.settings.professionals=structuredClone(ownCatalog.professionals);
    if(Array.isArray(ownCatalog.treatments)&&ownCatalog.treatments.length)db.settings.treatments=structuredClone(ownCatalog.treatments);
    if(Array.isArray(ownCatalog.mutuas)&&ownCatalog.mutuas.length)db.settings.mutuas=structuredClone(ownCatalog.mutuas);
  }
