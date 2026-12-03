@@ -628,8 +628,11 @@ function evaluatePractice(studentId,index){
 
  const catalog=cloudWorkspaces.get(studentId)?.data?.catalog||{};
  const norm=x=>String(x??'').trim().toUpperCase();
- const pCode=x=>{const code=norm(x.code);const text=norm(x.notes);return code||text.match(/\bP\d{2}\b/)?.[0]||''};
- const patient=code=>patients.find(p=>pCode(p)===code);
+ // Normaliza P1, P01, P001 y P0001 como el mismo identificador de paciente.
+ // La coincidencia se realiza por código, nunca por cantidad de fichas.
+ const canonicalPatientCode=value=>{const m=norm(value).match(/^P\s*0*(\d{1,4})$/);return m?'P'+String(Number(m[1])).padStart(2,'0'):''};
+ const pCode=x=>canonicalPatientCode(x.code)||canonicalPatientCode(norm(x.notes).match(/\bP\s*0*\d{1,4}\b/)?.[0]||'');
+ const patient=code=>patients.find(p=>pCode(p)===canonicalPatientCode(code));
  const forPatient=(collection,code)=>collection.filter(x=>x.patient===patient(code)?.id);
  const hasValue=x=>String(x??'').trim().length>0;
  const detail=(count,goal)=>count+' de '+goal+' registros comprobados';
