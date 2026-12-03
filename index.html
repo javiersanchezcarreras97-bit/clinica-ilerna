@@ -652,7 +652,10 @@ function evaluatePractice(studentId,index){
  switch(index){
  case 0:{
   const base=codes(1,8),n=countCodes(base);
-  add('Alta de P01 a P08',3,n===8,detail(n,8));
+  // El alta de ocho fichas tiene valor independiente de haber consignado su código P01-P08.
+  // No inferimos cuál de las fichas sin código corresponde a cada paciente del enunciado.
+  add('Ocho fichas de paciente creadas',2,patients.length>=8,patients.length+' fichas guardadas por el alumno');
+  add('Identificación de P01 a P08 en código u observaciones',1,n===8,detail(n,8)+' con identificador válido');
   const monday=weekly.filter(a=>a.date===user.start);
   add('Al menos seis citas del lunes',2,monday.length>=6,monday.length+' citas el lunes');
   add('Cita de P05 anulada',1,forPatient(appointments,'P05').some(a=>a.status==='Anulada'),
