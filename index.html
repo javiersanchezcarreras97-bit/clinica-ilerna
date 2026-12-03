@@ -233,7 +233,61 @@ function productForm(x){let body=`<div class="formgrid">${field('name','Nombre',
 function movementForm(){let body=`<div class="formgrid">${sel('product','Producto',db.products.map(x=>[x.id,x.name]))}${sel('kind','Tipo de operación',[['entrada','Entrada / pedido recibido'],['salida','Salida a gabinete'],['cuarentena','Incidencia / cuarentena']], 'entrada')}${field('date','Fecha de movimiento',today(),'date')}${field('amount','Unidades',0,'number','min="1" required')}${field('lot','Lote ficticio','')}${field('expiry','Caducidad','', 'month')}${field('location','Ubicación (A1-1, N1...)','')}${field('supplier','Proveedor ficticio','')}${ta('notes','Incidencia / observaciones','')}</div>`;modal('Registrar movimiento de almacén',body,()=>{let amount=num(val('amount'));if(amount<=0){alert('Cantidad no válida');return false}let p=db.products.find(x=>x.id===val('product'));if(!p)return false;if(val('kind')==='salida'&&p.quantity<amount){alert('Stock insuficiente');return false}if(val('kind')==='entrada')p.quantity+=amount;if(val('kind')==='salida')p.quantity-=amount;db.movements.push({id:uid(),owner:me.id,product:val('product'),kind:val('kind'),date:val('date'),amount,lot:val('lot'),expiry:val('expiry'),location:val('location'),supplier:val('supplier'),notes:val('notes')});save('Movimiento de almacén',p.name+' '+amount);render()})}
 function tempForm(){modal('Registro de temperatura',`<div class="formgrid">${field('date','Fecha',today(),'date')}${field('celsius','Temperatura de nevera (°C)','5','number','step="0.1"')}${field('by','Responsable',me.name)}${ta('notes','Acción ante desviación','')}</div>`,()=>{db.temperatures.push({id:uid(),owner:me.id,date:val('date'),celsius:num(val('celsius')),by:val('by'),notes:val('notes')});save('Control temperatura',val('date'));render()})}
 function warehouse(){content(header('Almacén y pedidos','Existencias, lotes, caducidades, FEFO e incidencias','<button id="newproduct">+ Producto</button>')+`<div class="toolbar"><button id="newmovement">+ Entrada / salida</button><button id="newtemp" class="alt">+ Control de nevera</button></div><div class="card"><h2>Inventario</h2><div class="tablewrap"><table><thead><tr><th>Producto</th><th>Zona</th><th>Existencias</th><th>Mín / Máx</th><th>Condiciones</th><th></th></tr></thead><tbody>${db.products.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.zone)}</td><td><span class="pill ${x.quantity<x.min?'bad':'ok'}">${x.quantity} ${esc(x.unit||'uds.')}</span></td><td>${x.min} / ${x.max}</td><td>${esc(x.conditions||'—')}</td><td>${owned(x)?`<button class="alt small" data-product="${x.id}">Editar</button> <button class="warn small" data-delproduct="${x.id}">Eliminar</button>`:''}</td></tr>`).join('')}</tbody></table></div></div><div class="card"><h2>Movimientos, entregas y lotes</h2>${listTable(db.movements.slice().reverse(),[['Producto',x=>db.products.find(p=>p.id===x.product)?.name||'—'],['Tipo',x=>x.kind],['Cantidad',x=>x.amount],['Lote',x=>x.lot],['Caducidad',x=>x.expiry],['Fecha',x=>fmt(x.date)]],[['Eliminar',x=>deleteRecord('movements',x.id)]])}</div><div class="card"><h2>Controles de temperatura</h2>${db.temperatures.length?db.temperatures.slice(-12).map(x=>`<div class='temp-row'>${fmt(x.date)} · ${x.celsius} °C <button class='warn small' data-deltemp='${x.id}'>Eliminar</button></div>`).join(''):'Sin controles registrados todavía'}</div>`);bind('newproduct',()=>productForm());bind('newmovement',()=>movementForm());bind('newtemp',()=>tempForm());document.querySelectorAll('[data-product]').forEach(x=>x.onclick=()=>productForm(db.products.find(p=>p.id===x.dataset.product)));document.querySelectorAll('[data-delproduct]').forEach(x=>x.onclick=()=>deleteRecord('products',x.dataset.delproduct));document.querySelectorAll('[data-deltemp]').forEach(x=>x.onclick=()=>deleteRecord('temperatures',x.dataset.deltemp));wireTable(db.movements.slice().reverse(),[['Eliminar',x=>deleteRecord('movements',x.id)]])}
-function reports(){let own=me.role==='profesor'?'todos':me.id;content(header('Informes y estadísticas','Listados filtrables para las actividades 2 y 8')+`<div class="card"><div class="toolbar">${me.role==='profesor'?`<select id="repowner"><option value="todos">Todos los alumnos</option>${db.users.filter(u=>u.role==='alumno').map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select>`:''}<label>Desde</label><input type="date" id="repfrom"><label>Hasta</label><input type="date" id="repto"><button id="repgenerate">Generar resumen</button><button class="alt" id="repexport">Exportar CSV</button></div><div id="reps"></div></div>`);function getRows(){let owner=$('#repowner')?.value||own,a=$('#repfrom').value,b=$('#repto').value;let ownedRow=x=>owner==='todos'||x.owner===owner,inRange=x=>(!a||x.date>=a)&&(!b||x.date<=b);return {p:db.patients.filter(ownedRow),a:db.appointments.filter(x=>ownedRow(x)&&inRange(x)),pay:db.payments.filter(x=>ownedRow(x)&&inRange(x)),inv:db.invoices.filter(x=>ownedRow(x)&&inRange(x))}}function draw(){let {p,a,pay,inv}=getRows();let status=['Programada','Realizada','Anulada','No acude'].map(x=>[x,a.filter(v=>v.status===x).length]);let mut=[...new Set(p.map(x=>x.company))].map(x=>[x,p.filter(v=>v.company===x).length]);let bytr=[...new Set(a.map(x=>x.tcode))].map(x=>[tt(x)?.nombre||x,a.filter(v=>v.tcode===x).length]);$('#reps').innerHTML=`<div class="grid"><div class="box"><span class="muted">Pacientes</span><div class="metric">${p.length}</div></div><div class="box"><span class="muted">Citas</span><div class="metric">${a.length}</div></div><div class="box"><span class="muted">Facturación simulada</span><div class="metric">${money(inv.reduce((s,x)=>s+x.total,0))}</div></div><div class="box"><span class="muted">Cobros</span><div class="metric">${money(pay.reduce((s,x)=>s+x.amount,0))}</div></div></div><div class="grid two"><div><h3>Estados de citas</h3>${infoTable(status)}</div><div><h3>Pacientes por compañía</h3>${infoTable(mut)}</div><div><h3>Tratamientos citados</h3>${infoTable(bytr)}</div><div><h3>Alertas médicas y ausencias</h3><p>${p.filter(x=>x.alerts?.trim()).length} fichas con alerta · ${a.filter(x=>x.status==='No acude').length} citas sin asistencia</p></div></div>`}draw();bind('repgenerate',draw);bind('repexport',()=>{let {p,a,pay,inv}=getRows();download('informe_clinica.csv','tipo;codigo;fecha;descripcion\n'+[...p.map(x=>`paciente;${x.code};;${x.name}`),...a.map(x=>`cita;${x.tcode};${x.date};${x.status}`),...pay.map(x=>`cobro;${x.amount};${x.date};${x.method}`),...inv.map(x=>`factura;${x.total};${x.date};${x.number}`)].join('\n'),'text/csv')})}
+function reports(){
+ const own=me.role==='profesor'?'todos':me.id;
+ content(header('Informes y estadísticas','Listados filtrables para las actividades 2 y 8')+
+  '<div class="card"><div class="toolbar">'+
+  (me.role==='profesor'?'<select id="repowner"><option value="todos">Todos los alumnos</option>'+db.users.filter(u=>u.role==='alumno').map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>':'')+
+  '<label>Desde</label><input type="date" id="repfrom"><label>Hasta</label><input type="date" id="repto">'+
+  '<button type="button" id="repgenerate">Generar resumen</button><button type="button" class="alt" id="repexport">Exportar CSV</button></div>'+
+  '<p id="repmessage" class="muted" role="status">Selecciona un intervalo de fechas si lo necesitas y pulsa «Generar resumen».</p><div id="reps"></div></div>');
+ function getRows(){
+  const owner=$('#repowner')?.value||own,from=$('#repfrom')?.value||'',to=$('#repto')?.value||'';
+  if(from&&to&&from>to)throw Error('La fecha «Desde» no puede ser posterior a «Hasta».');
+  const ownedRow=x=>owner==='todos'||x.owner===owner;
+  const inRange=x=>!x.date?(!from&&!to):(!from||x.date>=from)&&(!to||x.date<=to);
+  return {owner,from,to,
+   p:db.patients.filter(ownedRow),
+   a:db.appointments.filter(x=>ownedRow(x)&&inRange(x)),
+   pay:db.payments.filter(x=>ownedRow(x)&&inRange(x)),
+   inv:db.invoices.filter(x=>ownedRow(x)&&inRange(x))};
+ }
+ function draw(){
+  let data;try{data=getRows()}catch(error){$('#repmessage').textContent=error.message;return}
+  const {p,a,pay,inv,from,to}=data;
+  const status=['Programada','Realizada','Anulada','No acude'].map(x=>[x,a.filter(v=>v.status===x).length]);
+  const mut=[...new Set(p.map(x=>x.company||'Sin compañía'))].map(x=>[x,p.filter(v=>(v.company||'Sin compañía')===x).length]);
+  const bytr=[...new Set(a.map(x=>x.tcode||'Sin tratamiento'))].map(x=>[tt(x)?.nombre||x,a.filter(v=>(v.tcode||'Sin tratamiento')===x).length]);
+  const totalInvoices=inv.reduce((sum,x)=>sum+num(x.total),0);
+  const totalPayments=pay.reduce((sum,x)=>sum+num(x.amount),0);
+  const alertCount=p.filter(x=>String(x.alerts||'').trim().length>0).length;
+  const period=from||to?'Del '+(from?fmt(from):'inicio')+' al '+(to?fmt(to):'final'):'Todas las fechas';
+  const userLabel=data.owner==='todos'?'Toda la clase':(db.users.find(u=>u.id===data.owner)?.name||me.name||'Mi clínica');
+  $('#repmessage').textContent='Resumen generado: '+userLabel+' · '+period+'. Pacientes: '+p.length+' · Citas: '+a.length+' · Facturas: '+inv.length+' · Cobros: '+pay.length+'.';
+  $('#reps').innerHTML='<div class="notice"><b>Informe generado</b> · '+esc(userLabel)+' · '+esc(period)+'</div>'+
+   (!(p.length||a.length||inv.length||pay.length)?'<p class="muted">No hay registros para los filtros seleccionados. Puedes ampliar las fechas o registrar pacientes y citas antes de volver a generar el resumen.</p>':'')+
+   '<div class="grid"><div class="box"><span class="muted">Pacientes</span><div class="metric">'+p.length+'</div></div>'+
+   '<div class="box"><span class="muted">Citas</span><div class="metric">'+a.length+'</div></div>'+
+   '<div class="box"><span class="muted">Facturación simulada</span><div class="metric">'+money(totalInvoices)+'</div></div>'+
+   '<div class="box"><span class="muted">Cobros</span><div class="metric">'+money(totalPayments)+'</div></div></div>'+
+   '<div class="grid two"><div><h3>Estados de citas</h3>'+infoTable(status)+'</div>'+
+   '<div><h3>Pacientes por compañía</h3>'+infoTable(mut.length?mut:[['Sin registros','—']])+'</div>'+
+   '<div><h3>Tratamientos citados</h3>'+infoTable(bytr.length?bytr:[['Sin registros','—']])+'</div>'+
+   '<div><h3>Alertas médicas y ausencias</h3><p>'+alertCount+' fichas con alerta · '+a.filter(x=>x.status==='No acude').length+' citas sin asistencia</p></div></div>';
+ }
+ bind('repgenerate',draw);
+ bind('repexport',()=>{
+  let data;try{data=getRows()}catch(error){alert(error.message);return}
+  const {p,a,pay,inv}=data;
+  const csvCell=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
+  const lines=[['tipo','codigo','fecha','descripcion'],
+   ...p.map(x=>['paciente',x.code,'',x.name]),
+   ...a.map(x=>['cita',x.tcode,x.date,x.status]),
+   ...pay.map(x=>['cobro',x.amount,x.date,x.method]),
+   ...inv.map(x=>['factura',x.total,x.date,x.number])];
+  download('informe_clinica.csv',lines.map(row=>row.map(csvCell).join(';')).join('\n'),'text/csv');
+ });
+}
 const TASKS=[
 ['Revisa profesionales, horarios y tarifas. Crea P01–P08 con iniciales y código en observaciones. Registra seis citas del lunes, anula P05 y trasládala al miércoles.','pacientes'],
 ['Completa la agenda de martes a viernes, registra los estados y extrae listados de actividad, asistencia y anulaciones.','informes'],
