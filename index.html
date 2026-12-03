@@ -134,9 +134,81 @@ function budgetForm(b,pref={}){if(!db.patients.length)return alert('Crea antes u
 function budgets(){content(header('Presupuestos','Tratamientos, descuentos por mutua y planes de pago','<button id="newbudget">+ Nuevo presupuesto</button>')+listTable(db.budgets,[['Número',x=>x.number],['Paciente',x=>pp(x.patient)?.name||'—'],['Fecha',x=>fmt(x.date)],['Total',x=>money(x.total)],['Plan',x=>x.paymentPlan],['Estado',x=>x.status]],[['Abrir',x=>openBudget(x)],['Eliminar',x=>deleteRecord('budgets',x.id)],['Editar',x=>owned(x)?budgetForm(x):null]]));bind('newbudget',()=>budgetForm());wireTable(db.budgets,[['Abrir',openBudget],['Eliminar',x=>deleteRecord('budgets',x.id)],['Editar',x=>owned(x)?budgetForm(x):alert('Sin permiso')]])}
 function listTable(items,columns,acts=[]){return `<div class="card tablewrap"><table><thead><tr>${columns.map(x=>`<th>${esc(x[0])}</th>`).join('')}<th>Acciones</th></tr></thead><tbody>${items.length?items.map((x,i)=>`<tr>${columns.map(c=>`<td>${esc(c[1](x))}</td>`).join('')}<td>${acts.map(([name,func],j)=>`<button class="${name==='Eliminar'?'warn':'alt'} small table-button" data-action="${i}:${j}">${name}</button>`).join('')}</td></tr>`).join(''):`<tr><td colspan="${columns.length+1}" class="muted">Todavía no hay registros</td></tr>`}</tbody></table></div><template id="table-template"></template>`}function wireTable(items,acts){document.querySelectorAll('[data-action]').forEach(el=>{let [i,j]=el.dataset.action.split(':').map(Number);el.onclick=()=>acts[j][1](items[i])})}
 function openBudget(b){let p=pp(b.patient),base=b.base??subtotal(b.codes,p?.company);let rows=(b.priceSnapshot||b.codes.map(c=>({code:c,name:tt(c)?.nombre||c,tariff:null,covered:null}))).map(t=>`<tr><td>${esc(t.name)}</td><td>${t.tariff===null?'—':money(t.tariff)}</td><td>${t.covered===null?'—':money(t.covered)}</td></tr>`).join('');openDoc('Presupuesto '+b.number,dochead('PRESUPUESTO '+b.number,fmt(b.date))+`<p><b>Paciente:</b> ${esc(p?.name)} · ${esc(p?.dni)}</p><p><b>Compañía:</b> ${esc(p?.company)}</p><table><tr><th>Tratamiento</th><th>Tarifa</th><th>Con mutua</th></tr>${rows}</table><p>Base tras tarifa de compañía: ${money(base)} · Descuento adicional: ${b.discount}%</p><h2>Total simulado: ${money(b.total)}</h2><p>Modalidad: ${esc(b.paymentPlan)} · Estado: ${esc(b.status)}</p><p>${esc(b.conditions)}</p><p>Firma de aceptación: ________________________</p>`)}
-function invoiceForm(i,pref={}){if(!db.patients.length)return alert('Primero crea un paciente.');let ps=patientOptions();let body=`<div class="formgrid">${sel('patient','Cliente / paciente',ps,i?.patient||pref.patient)}${field('date','Fecha de emisión',i?.date||today(),'date','required')}${field('concept','Concepto / descripción',i?.concept||'','text','required')}${sel('tcode','Tratamiento del catálogo',trts().map(t=>[t.codigo,t.codigo+' · '+t.nombre]),i?.tcode||'T01')}${field('quantity','Cantidad',i?.quantity||1,'number','min="1"')}${sel('status','Situación',[['Pendiente','Pendiente'],['Pagada','Pagada'],['Parcial','Parcial']],i?.status||'Pendiente')}<div class="full notice" id="invoiceCalc"></div></div>`;let d=modal(i?'Editar factura simulada':'Crear factura simulada',body,()=>{let p=pp(val('patient')),price=coverage(val('tcode'),p?.company),quantity=Math.max(1,num(val('quantity'))),gross=euros(price*quantity),t=tt(val('tcode'));let taxable=t.iva_docente==='21 %',base=taxable?euros(gross/1.21):gross,vat=euros(gross-base);let obj={patient:val('patient'),date:val('date'),concept:val('concept'),tcode:val('tcode'),quantity,base,vat,total:gross,status:val('status'),taxable,company:p?.company};if(i){if(!owned(i))return false;Object.assign(i,obj)}else db.invoices.push({id:uid(),number:'SIM-2026-'+String(db.invoices.length+1).padStart(4,'0'),owner:me.id,...obj});save(i?'Editar factura':'Emitir factura simulada',p?.name);render()});function rec(){let p=pp(val('patient')),t=tt(val('tcode')),gross=euros(coverage(val('tcode'),p?.company)*Math.max(1,num(val('quantity')))),tax=t?.iva_docente==='21 %';d.querySelector('#invoiceCalc').textContent=`Precio con mutua: ${money(gross)} · Base: ${money(tax?euros(gross/1.21):gross)} · IVA: ${tax?'21 %':'Exento (supuesto didáctico)'} · Cuota: ${money(tax?euros(gross-gross/1.21):0)}`;if(!val('concept'))d.querySelector('#f_concept').value=t?.nombre||''}d.querySelectorAll('input,select').forEach(x=>x.addEventListener('change',rec));rec()}
+
+function invoiceCompanyDiscount(company){const m=db.settings.mutuas.find(x=>x.nombre===company);return euros(num(m?.descuento)*100)}
+function invoiceCalc(code,company,percent,quantity){
+ const t=tt(code),m=db.settings.mutuas.find(x=>x.nombre===company)||db.settings.mutuas[0];
+ const catalogPrice=euros(num(t?.precio_eur));const qty=Math.max(1,Math.floor(num(quantity)));
+ const covered=!!m?.cubiertos?.includes(code)||!!m?.limite_anual?.[code];
+ const fixed=m?.precios_especiales?.[code];
+ const agreed=!covered&&fixed!==undefined&&fixed!==null&&fixed!=='';
+ const pct=Math.max(0,Math.min(100,num(percent)));
+ const unit=covered?0:agreed?euros(num(fixed)):euros(catalogPrice*(1-pct/100));
+ const list=euros(catalogPrice*qty),gross=euros(unit*qty),discount=euros(list-gross);
+ const tax=t?.iva_docente==='21 %'||t?.iva_docente==='IVA 21% incluido (supuesto docente)';
+ const base=tax?euros(gross/1.21):gross,vat=euros(gross-base);
+ return {list,gross,base,vat,discount,percent:pct,qty,catalogPrice,agreed,covered,tax};
+}
+function invoiceForm(i,pref={}){
+ if(!db.patients.length)return alert('Primero crea un paciente.');
+ const ps=patientOptions();const selectedPatient=pp(i?.patient||pref.patient||ps[0]?.[0]);
+ const originalPercent=i?.companyDiscountPercent??invoiceCompanyDiscount(selectedPatient?.company);
+ const body='<div class="formgrid">'+
+  sel('patient','Cliente / paciente',ps,i?.patient||pref.patient)+
+  field('date','Fecha de emisión',i?.date||today(),'date','required')+
+  field('concept','Concepto / descripción',i?.concept||'','text','required')+
+  sel('tcode','Tratamiento del catálogo',trts().map(t=>[t.codigo,t.codigo+' · '+t.nombre]),i?.tcode||'T01')+
+  field('quantity','Cantidad',i?.quantity||1,'number','min="1" step="1" required')+
+  field('companyDiscountPercent','Descuento de compañía (%)',originalPercent,'number','min="0" max="100" step="0.01" required')+
+  sel('status','Situación',[['Pendiente','Pendiente'],['Pagada','Pagada'],['Parcial','Parcial']],i?.status||'Pendiente')+
+  '<div class="full notice" id="invoiceCalc"></div></div>';
+ const d=modal(i?'Editar factura simulada':'Crear factura simulada',body,()=>false);
+ const form=d.querySelector('#modform');
+ function calculate(){
+  const p=pp(val('patient')),pct=Number(val('companyDiscountPercent')),qty=Number(val('quantity'));
+  if(!Number.isFinite(pct)||pct<0||pct>100||!Number.isInteger(qty)||qty<1)return null;
+  return invoiceCalc(val('tcode'),p?.company,pct,qty);
+ }
+ function rec(){
+  const p=pp(val('patient')),t=tt(val('tcode')),c=calculate();
+  if(!c){d.querySelector('#invoiceCalc').textContent='Comprueba el porcentaje de descuento (0–100 %) y la cantidad (entero positivo).';return}
+  const policy=c.covered?'Tratamiento cubierto: importe 0 €':c.agreed?'Precio concertado: se utiliza la tarifa pactada, sin acumular el descuento porcentual':'Descuento aplicado: '+money(c.discount)+' ('+c.percent+' %)';
+  d.querySelector('#invoiceCalc').textContent='Compañía: '+(p?.company||'Privado')+' · Precio tarifa: '+money(c.list)+' · '+policy+' · Total: '+money(c.gross)+' · Base: '+money(c.base)+' · IVA: '+money(c.vat);
+  if(!val('concept'))d.querySelector('#f_concept').value=t?.nombre||'';
+ }
+ d.querySelector('#f_patient').addEventListener('change',()=>{
+  const p=pp(val('patient'));d.querySelector('#f_companyDiscountPercent').value=invoiceCompanyDiscount(p?.company);rec()
+ });
+ d.querySelector('#f_tcode').addEventListener('change',rec);
+ d.querySelector('#f_quantity').addEventListener('input',rec);
+ d.querySelector('#f_companyDiscountPercent').addEventListener('input',rec);
+ rec();
+ form.onsubmit=ev=>{
+  ev.preventDefault();const p=pp(val('patient')),result=calculate();if(!result){alert('Introduce un descuento entre 0 y 100 y una cantidad válida.');return}
+  const obj={patient:val('patient'),date:val('date'),concept:val('concept'),tcode:val('tcode'),quantity:result.qty,
+    base:result.base,vat:result.vat,total:result.gross,status:val('status'),taxable:result.tax,company:p?.company,
+    companyDiscountPercent:result.percent,priceBeforeDiscount:result.list,companyDiscountAmount:result.discount,
+    companyPricingMode:result.covered?'cubierto':result.agreed?'concertado':'porcentaje',
+    companyPriceUnit:euros(result.gross/result.qty)};
+  if(i){if(!owned(i))return;Object.assign(i,obj)}
+  else db.invoices.push({id:uid(),number:'SIM-2026-'+String(db.invoices.length+1).padStart(4,'0'),owner:me.id,...obj});
+  save(i?'Editar factura':'Emitir factura simulada',p?.name);d.remove();render();
+ };
+}
 function invoices(){content(header('Facturas simuladas','Documentación formativa · No equivale a facturación fiscal','<button id="newinvoice">+ Nueva factura</button>')+listTable(db.invoices,[['Número',x=>x.number],['Paciente',x=>pp(x.patient)?.name||'—'],['Concepto',x=>x.concept],['Base',x=>money(x.base)],['IVA',x=>money(x.vat)],['Total',x=>money(x.total)],['Estado',x=>x.status]],[['Abrir',openInvoice],['Eliminar',x=>deleteRecord('invoices',x.id)],['Editar',x=>owned(x)?invoiceForm(x):null]]));bind('newinvoice',()=>invoiceForm());wireTable(db.invoices,[['Abrir',openInvoice],['Eliminar',x=>deleteRecord('invoices',x.id)],['Editar',x=>owned(x)?invoiceForm(x):alert('Sin permiso')]])}
-function openInvoice(x){let p=pp(x.patient),c=db.settings.company;openDoc(x.number,dochead('FACTURA SIMULADA',x.number+' · '+fmt(x.date))+`<div class="grid two"><div>${infoTable([['Emisor',c['Razón social']],['NIF',c['Identificador fiscal']],['Domicilio',c.Domicilio]])}</div><div>${infoTable([['Cliente',p?.name],['Documento',p?.dni],['Domicilio',p?.address||'No facilitado']])}</div></div><br><table><tr><th>Concepto</th><th>Cant.</th><th>Base</th><th>IVA</th><th>Total</th></tr><tr><td>${esc(x.concept)}</td><td>${x.quantity}</td><td>${money(x.base)}</td><td>${x.taxable?'21 %':'Exento (simulación)'}</td><td>${money(x.total)}</td></tr></table><h2 class="right">Total: ${money(x.total)}</h2><p>Cuota IVA: ${money(x.vat)} · Estado: ${esc(x.status)} · Empresa ficticia</p>`)}
+function openInvoice(x){
+ let p=pp(x.patient),c=db.settings.company;
+ const hasDetails=x.priceBeforeDiscount!==undefined;
+ const discountLabel=x.companyPricingMode==='cubierto'?'Tratamiento cubierto':x.companyPricingMode==='concertado'?'Precio concertado':hasDetails?'Descuento de compañía ('+num(x.companyDiscountPercent)+' %)':'Descuento de compañía (desglose no registrado)';
+ const discountRows=hasDetails
+  ?'<p>Compañía al emitir: '+esc(x.company||'Privado')+' · Precio antes de descuento: '+money(x.priceBeforeDiscount)+' · '+esc(discountLabel)+': '+money(x.companyDiscountAmount)+'</p>'
+  :'<p>Compañía al emitir: '+esc(x.company||'Privado')+' · Desglose del descuento no disponible en esta factura anterior.</p>';
+ openDoc(x.number,dochead('FACTURA SIMULADA',x.number+' · '+fmt(x.date))+
+  '<div class="grid two"><div>'+infoTable([['Emisor',c['Razón social']],['NIF',c['Identificador fiscal']],['Domicilio',c.Domicilio]])+'</div><div>'+
+  infoTable([['Cliente',p?.name],['Documento',p?.dni],['Domicilio',p?.address||'No facilitado']])+'</div></div><br>'+
+  '<table><tr><th>Concepto</th><th>Cant.</th><th>Base</th><th>IVA</th><th>Total</th></tr><tr><td>'+esc(x.concept)+'</td><td>'+x.quantity+'</td><td>'+money(x.base)+'</td><td>'+(x.taxable?'21 %':'Exento (simulación)')+'</td><td>'+money(x.total)+'</td></tr></table>'+
+  discountRows+'<h2 class="right">Total: '+money(x.total)+'</h2><p>Cuota IVA: '+money(x.vat)+' · Estado: '+esc(x.status)+' · Empresa ficticia</p>');
+}
 function paymentForm(x,pref={}){if(!db.patients.length)return alert('Crea un paciente primero');let body=`<div class="formgrid">${sel('patient','Paciente',patientOptions(),x?.patient||pref.patient)}${sel('invoice','Factura vinculada (opcional)',[['','Sin factura'],...db.invoices.map(y=>[y.id,y.number+' · '+money(y.total)])],x?.invoice||'')}${field('date','Fecha',x?.date||today(),'date')}${field('amount','Importe (€)',x?.amount||0,'number','step="0.01" min="0"')}${sel('method','Forma de pago',db.settings.company?cfg.formas_pago.map(s=>[s,s]):[['Efectivo','Efectivo']],x?.method||'Efectivo')}${field('received','Efectivo entregado (€)',x?.received||'','number','step="0.01" min="0"')}${ta('notes','Observaciones',x?.notes||'')}</div>`;modal(x?'Editar cobro simulado':'Registrar cobro simulado',body,()=>{let a=num(val('amount'));if(a<=0){alert('Indica un importe positivo');return false}if(x){if(!owned(x))return false;Object.assign(x,{patient:val('patient'),invoice:val('invoice'),date:val('date'),amount:a,method:val('method'),received:num(val('received')),notes:val('notes')})}else db.payments.push({id:uid(),owner:me.id,patient:val('patient'),invoice:val('invoice'),date:val('date'),amount:a,method:val('method'),received:num(val('received')),notes:val('notes')});save('Registrar cobro',money(a));render()})}
 function cash(){let payments=db.payments.filter(x=>me.role==='profesor'||x.owner===me.id);let total=payments.reduce((s,x)=>s+num(x.amount),0);let byMethod=[...new Set(payments.map(x=>x.method))].map(x=>[x,money(payments.filter(p=>p.method===x).reduce((s,p)=>s+num(p.amount),0))]);content(header('Cobros y caja','Registro de cobros, recibos y balance por alumno','<button id="newpay">+ Nuevo cobro</button>')+`<div class="grid two"><div class="card"><small>Total cobrado en vista actual</small><div class="metric">${money(total)}</div><p class="muted">Si eres profesor, el total incluye todos los alumnos.</p></div><div class="card"><h3>Totales por medio de pago</h3>${infoTable(byMethod.length?byMethod:[['Sin registros','—']])}</div></div><div class="card"><div class="toolbar"><label>Alumno</label>${me.role==='profesor'?`<select id="cashowner"><option value="todos">Toda la clase</option>${db.users.filter(x=>x.role==='alumno').map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`:''}<label>Fecha</label><input id="cashdate" type="date"><button class="alt" id="cashfilter">Aplicar filtros</button><button class="alt" id="cashclose">Calcular cierre</button></div><div id="paymentrows"></div></div>`);bind('newpay',()=>paymentForm());function draw(){let o=$('#cashowner')?.value||me.id,d=$('#cashdate')?.value||'';let rows=db.payments.filter(x=>(me.role==='profesor'?(o==='todos'||x.owner===o):x.owner===me.id)&&(!d||x.date===d));$('#paymentrows').innerHTML=listTable(rows,[['Fecha',x=>fmt(x.date)],['Paciente',x=>pp(x.patient)?.name||'—'],['Importe',x=>money(x.amount)],['Medio',x=>x.method],['Registrado por',x=>uname(x.owner)]],[['Recibo',x=>receipt(x)],['Editar',x=>owned(x)?paymentForm(x):alert('No tienes permiso para modificar este cobro.')],['Eliminar',x=>deleteRecord('payments',x.id)]]);wireTable(rows,[['Recibo',receipt],['Editar',x=>owned(x)?paymentForm(x):alert('No tienes permiso para modificar este cobro.')],['Eliminar',x=>deleteRecord('payments',x.id)]])}draw();bind('cashfilter',draw);bind('cashclose',()=>{let o=$('#cashowner')?.value||me.id,d=$('#cashdate')?.value||today();let rows=db.payments.filter(x=>(me.role==='profesor'?(o==='todos'||x.owner===o):x.owner===me.id)&&x.date===d);let expected=rows.filter(x=>x.method==='Efectivo').reduce((s,x)=>s+x.amount,0);let methods=[...new Set(rows.map(x=>x.method))].map(x=>[x,money(rows.filter(p=>p.method===x).reduce((s,p)=>s+p.amount,0))]);let printed=dochead('CIERRE DE CAJA',fmt(d))+`<p>Usuario: ${esc(o==='todos'?'Todos':uname(o))}</p>${infoTable([...methods,['Efectivo teórico',money(expected)],['Total cobrado',money(rows.reduce((s,x)=>s+x.amount,0))]])}<p>Efectivo contado: ____________________</p><p>Diferencia: ____________________</p><p>Observaciones: ______________________________________________</p>`;openDoc('Cierre de caja',printed)})}
 function receipt(x){let p=pp(x.patient);openDoc('Recibo simulado',dochead('RECIBO SIMULADO',fmt(x.date))+infoTable([['Paciente',p?.name||'—'],['Forma de pago',x.method],['Importe',money(x.amount)],['Importe entregado',x.received?money(x.received):'—'],['Cambio',x.received?money(x.received-x.amount):'—'],['Observaciones',x.notes]])+'<p>Firma / sello de clínica: ______________________</p>')}
