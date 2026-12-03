@@ -447,9 +447,9 @@ function activities(){
   '<label id="actstudentlabel">Alumno</label><select id="actuser">'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>'+
   (teacher?'<span id="actactivitylabel" style="display:none"><label>Actividad</label><select id="actindex">'+ACT.map((title,i)=>'<option value="'+i+'">'+(i+1)+'. '+esc(title)+'</option>').join('')+'</select></span>':'')+
   '</div>';
- content(header('Actividades y evaluación','Revisión docente de requisitos, evidencias y calificaciones')+
+ content(header('Actividades y evaluación',teacher?'Revisión docente de requisitos, evidencias y calificaciones':'Mi progreso · Requisitos comprobados y tareas pendientes de cada actividad')+
   '<div class="card">'+selector+
-  '<div class="notice">Las puntuaciones automáticas son orientativas: comprueban registros existentes y señalan las tareas que requieren revisión humana. <b>No guardan ni publican notas.</b> Al corregir, contrasta cada requisito con el trabajo real del alumno.</div>'+
+  (teacher?'<div class="notice">Las puntuaciones automáticas son orientativas: comprueban registros existentes y señalan las tareas que requieren revisión humana. <b>No guardan ni publican notas.</b> Al corregir, contrasta cada requisito con el trabajo real del alumno.</div>':'<div class="notice"><b>Mi progreso de práctica.</b> Puedes consultar qué requisitos se detectan en tus registros y cuáles debes revisar. Los puntos comprobados son orientativos, <b>no son una nota oficial</b>. «No encontrado» puede significar que falta un dato identificador; «Revisión manual» requiere que lo confirme el profesor.</div><div id="myProgressSummary"></div>')+
   '<div id="actrows"></div>'+
   (teacher?'<div class="toolbar"><button type="button" id="exportGradesPdf">Exportar notas de esta vista en PDF</button><button type="button" class="alt" id="exportAllGradesPdf">PDF de toda la clase</button><button type="button" class="alt" id="autoBatch">Autocorrección general de los 30 alumnos</button>'+
    '<button type="button" class="alt" id="downloadEvidence">Exportar evidencias completas de la clase (JSON)</button>'+
@@ -470,7 +470,7 @@ function activities(){
   return g&&(teacher||g.published)?'<b>'+esc(g.score??'—')+' / 10</b><br><small>'+esc(g.published?'Publicada':'Borrador')+'</small>':'<span class="muted">Sin nota publicada</span>';
  };
  function gradeCell(id,index){
-  if(!teacher)return statusGrade(id,index);
+  if(!teacher){const a=evaluatePractice(me.id,index);return '<b>Puntos comprobados: '+a.score.toFixed(1).replace('.',',')+' / 10</b><br><small>'+a.completed+' requisitos detectados · '+a.notFound+' por revisar · '+a.reviewCount+' manuales</small><br><small>Nota docente: '+statusGrade(me.id,index)+'</small>';}
   const a=evaluatePractice(id,index);
   return '<b>Provisional: '+a.score.toFixed(1).replace('.',',')+' / 10</b>'+
    '<br><small>Revisión manual: hasta '+a.maxAfterReview.toFixed(1).replace('.',',')+' · '+a.reviewCount+' criterios pendientes</small>'+
@@ -481,7 +481,7 @@ function activities(){
    '<button class="alt small" data-preview-task="'+index+'" data-student="'+esc(id)+'" type="button">Vista previa</button>'+
    '<button class="small" data-export-task="'+index+'" data-student="'+esc(id)+'" type="button">Exportar PDF</button>'+
    (teacher?'<button class="alt small" data-autoreview="'+index+'" data-student="'+esc(id)+'">Ver comprobación</button>'+
-    '<button class="alt small" data-grade="'+index+'" data-student="'+esc(id)+'">Calificar</button>':'');
+    '<button class="alt small" data-grade="'+index+'" data-student="'+esc(id)+'">Calificar</button>':'<button class="alt small" data-myprogress="'+index+'">Ver mi progreso</button>');
  }
  function draw(){
   const view=teacher?document.querySelector('#actview').value:'student';
@@ -506,6 +506,17 @@ function activities(){
     '</tbody></table></div>';
   }
   document.querySelector('#actrows').innerHTML=html;
+  if(!teacher){
+   const results=ACT.map((_,index)=>evaluatePractice(me.id,index));
+   const detected=results.reduce((sum,r)=>sum+r.completed,0);
+   const missing=results.reduce((sum,r)=>sum+r.notFound,0);
+   const manual=results.reduce((sum,r)=>sum+r.reviewCount,0);
+   const container=document.querySelector('#myProgressSummary');
+   if(container)container.innerHTML='<div class="grid"><div class="box"><span class="muted">Requisitos detectados</span><div class="metric">'+detected+'</div></div>'+
+    '<div class="box"><span class="muted">Por completar o identificar</span><div class="metric">'+missing+'</div></div>'+
+    '<div class="box"><span class="muted">Revisión del profesor</span><div class="metric">'+manual+'</div></div></div>';
+  }
+  document.querySelectorAll('[data-myprogress]').forEach(x=>x.onclick=()=>showMyPracticeProgress(Number(x.dataset.myprogress)));
   document.querySelectorAll('[data-preview-task]').forEach(x=>x.onclick=()=>previewPDFActivity(x.dataset.student,Number(x.dataset.previewTask),false));
   document.querySelectorAll('[data-export-task]').forEach(x=>x.onclick=()=>previewPDFActivity(x.dataset.student,Number(x.dataset.exportTask),true));
   document.querySelectorAll('[data-autoreview]').forEach(x=>x.onclick=()=>practiceAutoReview(x.dataset.student,Number(x.dataset.autoreview)));
@@ -810,6 +821,31 @@ function evaluatePractice(studentId,index){
  // Propuesta conservadora: puntos demostrables; los puntos manuales se reservan al profesor.
  return {studentId,index,studentName:user.name,title:ACT[index],ra:RA[index],score:Math.round(verified*10)/10,maxAfterReview:Math.round((verified+reviewPoints)*10)/10,
   completed,notFound,reviewCount,requirements,checkedAt:new Date().toLocaleString('es-ES')};
+}
+
+function showMyPracticeProgress(index){
+ if(me?.role!=='alumno')return;
+ const result=evaluatePractice(me.id,index);
+ if(!result)return alert('No se ha podido abrir el progreso.');
+ const states={ok:'✓ Comprobado',missing:'⚠ No encontrado',review:'◷ Revisión del profesor'};
+ const explain={
+  ok:'Se ha detectado el requisito en tus registros.',
+  missing:'Revisa los registros y los códigos o campos solicitados. Puede existir una ficha que no sea posible identificar automáticamente.',
+  review:'El sistema no puede confirmar este proceso automáticamente. El profesor debe revisar las evidencias.'
+ };
+ const trs=result.requirements.map(r=>
+  '<tr><td><b>'+esc(r.label)+'</b></td><td>'+esc(states[r.state])+
+  '</td><td>'+esc(r.state==='ok'?r.points+' / '+r.points:r.state==='missing'?'0 / '+r.points:'Pendiente / '+r.points)+
+  '</td><td>'+esc(r.evidence||explain[r.state])+'</td></tr>').join('');
+ const body=dochead('MI PROGRESO DE ACTIVIDAD','Actividad '+(index+1)+' · '+result.studentName)+
+  '<div class="notice"><b>Puntos comprobados: '+result.score.toFixed(1).replace('.',',')+' / 10.</b> '+
+  'Requisitos detectados: '+result.completed+' · No encontrados: '+result.notFound+
+  ' · Revisión del profesor: '+result.reviewCount+'.</div>'+
+  '<h3>'+esc(result.title)+'</h3><p>'+esc(TASKS[index][0])+'</p>'+
+  '<div class="tablewrap"><table><thead><tr><th>Qué se pide</th><th>Resultado</th><th>Puntos orientativos</th><th>Qué revisar</th></tr></thead><tbody>'+trs+'</tbody></table></div>'+
+  '<p><b>¿Qué hago si aparece «No encontrado»?</b> Revisa que hayas guardado la tarea y que los pacientes, códigos, tratamientos y fechas coincidan con el enunciado. Si has completado la tarea pero el sistema no la detecta, consulta al profesor antes de cambiar datos correctos.</p>'+
+  '<p class="muted">Estos resultados son automáticos y pueden cambiar al guardar nuevos datos. No se publica ninguna calificación, no se modifica tu trabajo y la valoración definitiva corresponde al profesor.</p>';
+ openDoc('Mi progreso · Actividad '+(index+1),body);
 }
 function practiceAutoReview(studentId,index){
  if(me?.role!=='profesor')return;
