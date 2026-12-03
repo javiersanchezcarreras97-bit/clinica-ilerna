@@ -451,7 +451,7 @@ function activities(){
   '<div class="card">'+selector+
   '<div class="notice">Las puntuaciones automáticas son orientativas: comprueban registros existentes y señalan las tareas que requieren revisión humana. <b>No guardan ni publican notas.</b> Al corregir, contrasta cada requisito con el trabajo real del alumno.</div>'+
   '<div id="actrows"></div>'+
-  (teacher?'<div class="toolbar"><button type="button" class="alt" id="autoBatch">Autocorrección general de los 30 alumnos</button>'+
+  (teacher?'<div class="toolbar"><button type="button" id="exportGradesPdf">Exportar notas de esta vista en PDF</button><button type="button" class="alt" id="exportAllGradesPdf">PDF de toda la clase</button><button type="button" class="alt" id="autoBatch">Autocorrección general de los 30 alumnos</button>'+
    '<button type="button" class="alt" id="downloadEvidence">Exportar evidencias completas de la clase (JSON)</button>'+
    '<input type="file" id="bb_import" accept=".json,application/json" aria-label="Abrir entrega de alumno"><button type="button" class="alt" id="bb_review">Revisar entrega JSON</button></div>'+
    '<p class="muted">El JSON contiene las fichas y registros ficticios guardados de los alumnos, con sus catálogos personalizados. Puedes subirlo a ChatGPT para una revisión del contenido más detallada. No incluye contraseñas ni modifica notas. Comprueba que no se hayan introducido datos reales.</p>':
@@ -459,6 +459,8 @@ function activities(){
   '</div>');
  if(teacher){
   bind('autoBatch',practiceAutoBatch);
+  bind('exportGradesPdf',()=>exportGradesPDF(false));
+  bind('exportAllGradesPdf',()=>exportGradesPDF(true));
   bind('downloadEvidence',exportTeacherReviewData);
   bind('bb_review',()=>document.querySelector('#bb_import')?.click());
   document.querySelector('#bb_import').onchange=reviewActivityFile;
@@ -522,6 +524,70 @@ function activities(){
  if(teacher){document.querySelector('#actview').onchange=draw;document.querySelector('#actindex').onchange=draw}
  document.querySelector('#actuser').onchange=draw;draw();
 }
+
+function exportGradesPDF(allClass=false){
+ if(me?.role!=='profesor')return;
+ const view=allClass?'all':document.querySelector('#actview')?.value||'student';
+ const students=db.users.filter(u=>u.role==='alumno');
+ const selectedStudent=document.querySelector('#actuser')?.value||students[0]?.id;
+ const selectedIndex=Number(document.querySelector('#actindex')?.value||0);
+ const gradeDisplay=(g)=>g?.score!=null?Number(g.score).toLocaleString('es-ES',{maximumFractionDigits:2})+' / 10':'—';
+ const provisional=(userId,index)=>{
+  const checked=evaluatePractice(userId,index);
+  const grade=db.grades.find(g=>g.user===userId&&g.index===index);
+  return {checked,grade};
+ };
+ const tr=values=>'<tr>'+values.map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>';
+ const th=values=>'<thead><tr>'+values.map(value=>'<th>'+esc(value)+'</th>').join('')+'</tr></thead>';
+ const table=(headers,rows)=>'<div class="tablewrap"><table style="width:100%;border-collapse:collapse;font-size:11px">'+th(headers)+'<tbody>'+rows.map(tr).join('')+'</tbody></table></div>';
+ const formatScore=n=>Number(n).toLocaleString('es-ES',{minimumFractionDigits:1,maximumFractionDigits:1});
+ let title='',contents='',comparison='',rows=[],subtitle='';
+ if(view==='activity'){
+  const index=Math.max(0,Math.min(ACT.length-1,selectedIndex));
+  title='Actividad '+(index+1)+' · '+ACT[index];
+  subtitle='Todos los alumnos · '+RA[index];
+  const checkedStudents=students.map(u=>({student:u,...provisional(u.id,index)}));
+  rows=checkedStudents.map(({student,checked,grade})=>[
+    student.name,formatScore(checked.score),formatScore(checked.maxAfterReview),
+    checked.completed+' / '+checked.notFound+' / '+checked.reviewCount,gradeDisplay(grade),
+    grade?grade.published?'Publicada':'Borrador docente':'Sin nota']);
+  contents=table(['Alumno/a','Puntos comprobados','Máximo orientativo','Sí / No / Manual','Nota docente','Estado'],rows);
+  comparison='<p><b>Enunciado:</b> '+esc(TASKS[index][0])+'</p>';
+ }else if(view==='all'){
+  title='Informe de calificaciones de toda la clase';
+  subtitle='30 alumnos · 16 actividades';
+  rows=students.map(u=>{
+   const checks=ACT.map((_,i)=>provisional(u.id,i));
+   const verified=checks.reduce((sum,c)=>sum+c.checked.score,0)/ACT.length;
+   const ceiling=checks.reduce((sum,c)=>sum+c.checked.maxAfterReview,0)/ACT.length;
+   const graded=checks.filter(c=>c.grade?.score!=null);
+   const officialAvg=graded.length?graded.reduce((sum,c)=>sum+Number(c.grade.score),0)/graded.length:null;
+   return [u.name,formatScore(verified),formatScore(ceiling),graded.length+' / '+ACT.length,
+    officialAvg===null?'—':formatScore(officialAvg),checks.reduce((sum,c)=>sum+c.checked.reviewCount,0)];
+  });
+  contents=table(['Alumno/a','Media comprobada','Máximo orientativo','Act. con nota docente','Media notas docentes*','Criterios manuales'],rows);
+  comparison='<p class="muted">* La media de notas docentes solo contempla las actividades que tienen una nota introducida; no equivale a la media final del curso.</p>';
+ }else{
+  const user=students.find(x=>x.id===selectedStudent);
+  if(!user)return alert('Selecciona un alumno.');
+  title='Informe individual · '+user.name;subtitle=user.login+' · 16 actividades';
+  rows=ACT.map((name,index)=>{
+   const {checked,grade}=provisional(user.id,index);
+   return [(index+1)+'. '+name,formatScore(checked.score),formatScore(checked.maxAfterReview),
+    checked.completed+' / '+checked.notFound+' / '+checked.reviewCount,
+    gradeDisplay(grade),grade?grade.published?'Publicada':'Borrador docente':'Sin nota'];
+  });
+  contents=table(['Actividad','Puntos comprobados','Máximo orientativo','Sí / No / Manual','Nota docente','Estado'],rows);
+ }
+ const content=dochead('INFORME DE NOTAS',subtitle)+
+ '<h2 style="margin-top:14px">'+esc(title)+'</h2>'+
+ '<p><b>Fecha de extracción:</b> '+esc(new Date().toLocaleString('es-ES'))+'</p>'+
+ '<div class="notice"><b>Informe exclusivo del profesor.</b> La columna «Puntos comprobados» refleja evidencias verificadas por reglas; no es una calificación final. «Máximo orientativo» supone que se superaran todos los criterios pendientes de revisión manual. Las notas docentes se muestran por separado y pueden estar en borrador o publicadas. Exportar este documento no cambia ni publica ninguna nota.</div>'+
+ comparison+contents+
+ '<p style="font-size:11px;margin-top:16px">Sí / No / Manual = número de requisitos comprobados, no encontrados y pendientes de revisión docente. Los datos se calculan a partir de los registros de trabajo disponibles en el momento de la consulta. La ausencia de una evidencia no demuestra necesariamente que el proceso nunca se haya realizado.</p>';
+ openDoc('Notas · '+title,content);
+}
+
 function exportTeacherReviewData(){
  if(me?.role!=='profesor')return;
  if(!confirm('El archivo incluirá los registros de trabajo de todos los alumnos. Confirma que solo se usan datos ficticios y que compartirás el archivo de forma segura. ¿Continuar?'))return;
