@@ -452,7 +452,7 @@ function evaluatePractice(studentId,index){
   histories=of('histories'),products=of('products'),movements=of('movements'),
   temperatures=of('temperatures'),notices=of('notices');
  const backups=(db.backupLogs||[]).filter(x=>x.user===studentId);
- const logs=of('logs').concat((db.logs||[]).filter(x=>x.by===studentId));
+
  const catalog=cloudWorkspaces.get(studentId)?.data?.catalog||{};
  const norm=x=>String(x??'').trim().toUpperCase();
  const pCode=x=>{const code=norm(x.code);const text=norm(x.notes);return code||text.match(/\bP\d{2}\b/)?.[0]||''};
@@ -586,8 +586,8 @@ function evaluatePractice(studentId,index){
   break;
  }
  case 13:{
-  add('Consentimiento de P03 registrado',2,forPatient(documents,'P03').some(d=>contains(d.type,/consentimiento/i)),forPatient(documents,'P03').length+' documentos');
-  add('Consentimiento de P06 registrado',2,forPatient(documents,'P06').some(d=>contains(d.type,/consentimiento/i)),forPatient(documents,'P06').length+' documentos');
+  add('Consentimiento de P03 registrado',2,forPatient(documents,'P03').some(d=>d.type==='Consentimiento informado'),forPatient(documents,'P03').length+' documentos');
+  add('Consentimiento de P06 registrado',2,forPatient(documents,'P06').some(d=>d.type==='Consentimiento informado'),forPatient(documents,'P06').length+' documentos');
   const verbal=forPatient(documents,'P07').some(d=>d.type==='Registro de consentimiento verbal')||forPatient(histories,'P07').some(h=>contains([h.reason,h.history,h.advice].join(' '),/consentimiento verbal/i));
   add('Consentimiento verbal de P07',1,verbal,verbal?'Mención registrada':'Sin constancia');
   add('Revocación de P03',1,forPatient(documents,'P03').some(d=>d.type==='Revocación de consentimiento'),'Revocaciones: '+forPatient(documents,'P03').filter(d=>d.type==='Revocación de consentimiento').length);
