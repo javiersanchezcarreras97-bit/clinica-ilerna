@@ -437,8 +437,115 @@ const TASKS=[
 ['Registra entradas y salidas con lotes y caducidades, incidencias, ubicaciones y comprobación manual FEFO; no se exige albarán independiente.','almacen']
 ];
 function evidence(u,i){const x=a=>a.filter(v=>v.owner===u);const a=x(db.appointments),p=x(db.patients),b=x(db.budgets),f=x(db.invoices),pay=x(db.payments),h=x(db.histories),d=x(db.documents),mov=x(db.movements);let vals=[`${p.length} pacientes · ${a.length} citas`,`${a.length} citas · ${a.filter(v=>v.status==='Realizada').length} realizadas`,`${a.length} citas · ${a.filter(v=>v.status==='Anulada').length} anuladas`,`${f.length} facturas`,`${b.length} presupuestos`,`${pay.length} cobros`,`${p.length} fichas · ${p.filter(v=>v.alerts).length} alertas`,`${p.length} pacientes · ${a.length} citas · ${pay.length} cobros`,`${p.filter(v=>v.active===false).length} inactivos`,`${db.backupLogs.filter(v=>v.user===u).length} exportaciones`,`${d.length} documentos`,`${h.length} anotaciones clínicas`,`${d.filter(v=>v.type==='Informe de tratamientos').length} informes`,`${d.filter(v=>/consentimiento/i.test(v.type)).length} consentimientos`,`${x(db.products).length} productos · ${db.temperatures.filter(v=>v.owner===u).length} temperaturas`,`${mov.length} movimientos de almacén`];return vals[i]}
-function activities(){let users=me.role==='profesor'?db.users.filter(u=>u.role==='alumno'):[me];content(header('Actividades y evaluación','Guía de las 16 prácticas, accesos directos y evidencias registradas')+`<div class="card"><div class="toolbar"><label>Alumno</label><select id="actuser">${users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><span class="muted">La autocorrección propone una puntuación provisional basada en evidencias detectables; nunca guarda ni publica una nota.</span></div><div class="notice">Cada PDF incluye portada, pantallas de evidencia vinculadas a esta actividad y los datos guardados por el alumno. Pulsa «Vista previa» para comprobarlo. Si todo está correcto, pulsa «Exportar PDF» y selecciona «Guardar como PDF» en el diálogo de impresión.</div><div class="notice">${me.role==='profesor'?'Puedes guardar calificaciones en borrador o publicarlas para que el alumno consulte su nota y observaciones.':'Las calificaciones y observaciones aparecerán aquí cuando el profesor las publique.'}${!gradesFeatureReady?'<br><b>Calificaciones pendientes de configurar en Supabase:</b> el profesor debe ejecutar el archivo supabase_calificaciones.sql.':''}</div><div id="actrows"></div><div class="notice">Entrega individual: abre una vista previa y guarda cada actividad como PDF para entregarla en Blackboard. Tus registros se guardan en Supabase. Conserva también copias de seguridad en Configuración.</div>${me.role==='profesor'?'<div class="toolbar"><button type="button" class="alt" id="autoBatch">Autocorregir los 30 alumnos</button><input type="file" id="bb_import" accept=".json,application/json" aria-label="Abrir entrega de alumno"><button type="button" class="alt" id="bb_review">Revisar entrega JSON</button></div>':''}</div>`);if(me.role==='profesor'){bind('autoBatch',practiceAutoBatch);bind('bb_review',()=>document.querySelector('#bb_import')?.click());document.querySelector('#bb_import').onchange=reviewActivityFile}function draw(){let id=$('#actuser').value;$('#actrows').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Actividad</th><th>RA / CE</th><th>Evidencia registrada</th><th>Calificación</th><th>Detalle</th></tr></thead><tbody>${ACT.map((title,i)=>{let g=db.grades.find(x=>x.user===id&&x.index===i);return `<tr><td><b>${i+1}.</b> ${esc(title)}</td><td>${RA[i]}</td><td>${esc(evidence(id,i))}</td><td>${g&&((me.role==='profesor')||g.published)?`<b>${g.score??'—'} / 10</b><br><small>${esc(g.status||'Pendiente')} · ${g.published?'Publicada':'Borrador'}</small>${g.notes?`<div class="muted" style="max-width:330px;margin-top:5px;white-space:pre-wrap"><b>Observaciones:</b> ${esc(g.notes)}</div>`:''}`:'<span class="muted">Sin nota publicada</span>'}</td><td><button class="alt small" data-task="${i}">Ver actividad</button><button class="alt small" data-preview-task="${i}" type="button">Vista previa</button><button class="small" data-export-task="${i}" type="button">Exportar PDF</button>${me.role==='profesor'?`<button class="alt small" data-autoreview="${i}">Autocorregir</button><button class="alt small" data-grade="${i}">Calificar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`;document.querySelectorAll('[data-preview-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.previewTask),false));document.querySelectorAll('[data-export-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.exportTask),true));document.querySelectorAll('[data-autoreview]').forEach(x=>x.onclick=()=>practiceAutoReview(id,Number(x.dataset.autoreview)));document.querySelectorAll('[data-grade]').forEach(x=>x.onclick=()=>gradeForm(id,Number(x.dataset.grade),draw));document.querySelectorAll('[data-task]').forEach(x=>x.onclick=()=>{let index=Number(x.dataset.task),[steps,dest]=TASKS[index];let z=document.createElement('div');z.className='modalback';z.innerHTML=`<div class="modal"><div class="modalhead"><h2>Actividad ${index+1} · ${esc(ACT[index])}</h2><button class="alt" id="taskClose">Cerrar</button></div><p><b>${RA[index]}</b></p><p>${esc(steps)}</p><div class="notice">Evidencias actuales de ${esc(uname(id))}: ${esc(evidence(id,index))}. Verifica los datos en los registros de la clínica y contrástalos con la rúbrica original del cuaderno.</div><div class="actions"><button id="taskGo">Abrir módulo correspondiente</button></div></div>`;document.body.appendChild(z);z.querySelector('#taskClose').onclick=()=>z.remove();z.querySelector('#taskGo').onclick=()=>{z.remove();page=dest;shell()}})}$('#actuser').onchange=draw;draw()}
 
+function activities(){
+ const allStudents=db.users.filter(u=>u.role==='alumno');
+ const users=me.role==='profesor'?allStudents:[me];
+ const teacher=me.role==='profesor';
+ const selector='<div class="toolbar">'+
+  (teacher?'<label>Vista</label><select id="actview"><option value="student">Por alumno</option><option value="activity">Por actividad (toda la clase)</option></select>':'')+
+  '<label id="actstudentlabel">Alumno</label><select id="actuser">'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>'+
+  (teacher?'<span id="actactivitylabel" style="display:none"><label>Actividad</label><select id="actindex">'+ACT.map((title,i)=>'<option value="'+i+'">'+(i+1)+'. '+esc(title)+'</option>').join('')+'</select></span>':'')+
+  '</div>';
+ content(header('Actividades y evaluación','Revisión docente de requisitos, evidencias y calificaciones')+
+  '<div class="card">'+selector+
+  '<div class="notice">Las puntuaciones automáticas son orientativas: comprueban registros existentes y señalan las tareas que requieren revisión humana. <b>No guardan ni publican notas.</b> Al corregir, contrasta cada requisito con el trabajo real del alumno.</div>'+
+  '<div id="actrows"></div>'+
+  (teacher?'<div class="toolbar"><button type="button" class="alt" id="autoBatch">Autocorrección general de los 30 alumnos</button>'+
+   '<button type="button" class="alt" id="downloadEvidence">Exportar evidencias completas de la clase (JSON)</button>'+
+   '<input type="file" id="bb_import" accept=".json,application/json" aria-label="Abrir entrega de alumno"><button type="button" class="alt" id="bb_review">Revisar entrega JSON</button></div>'+
+   '<p class="muted">El JSON contiene las fichas y registros ficticios guardados de los alumnos, con sus catálogos personalizados. Puedes subirlo a ChatGPT para una revisión del contenido más detallada. No incluye contraseñas ni modifica notas. Comprueba que no se hayan introducido datos reales.</p>':
+   '<p class="muted">Selecciona una actividad para ver el enunciado y descargar el PDF de evidencias.</p>')+
+  '</div>');
+ if(teacher){
+  bind('autoBatch',practiceAutoBatch);
+  bind('downloadEvidence',exportTeacherReviewData);
+  bind('bb_review',()=>document.querySelector('#bb_import')?.click());
+  document.querySelector('#bb_import').onchange=reviewActivityFile;
+ }
+ const statusGrade=(id,index)=>{
+  const g=db.grades.find(x=>x.user===id&&x.index===index);
+  return g&&(teacher||g.published)?'<b>'+esc(g.score??'—')+' / 10</b><br><small>'+esc(g.published?'Publicada':'Borrador')+'</small>':'<span class="muted">Sin nota publicada</span>';
+ };
+ function gradeCell(id,index){
+  if(!teacher)return statusGrade(id,index);
+  const a=evaluatePractice(id,index);
+  return '<b>Provisional: '+a.score.toFixed(1).replace('.',',')+' / 10</b>'+
+   '<br><small>Revisión manual: hasta '+a.maxAfterReview.toFixed(1).replace('.',',')+' · '+a.reviewCount+' criterios pendientes</small>'+
+   '<div class="muted" style="font-size:11px">Nota oficial: '+(db.grades.find(g=>g.user===id&&g.index===index)?.score??'—')+'</div>';
+ }
+ function taskButtons(id,index){
+  return '<button class="alt small" data-task="'+index+'" data-student="'+esc(id)+'">Ver actividad</button>'+
+   '<button class="alt small" data-preview-task="'+index+'" data-student="'+esc(id)+'" type="button">Vista previa</button>'+
+   '<button class="small" data-export-task="'+index+'" data-student="'+esc(id)+'" type="button">Exportar PDF</button>'+
+   (teacher?'<button class="alt small" data-autoreview="'+index+'" data-student="'+esc(id)+'">Ver comprobación</button>'+
+    '<button class="alt small" data-grade="'+index+'" data-student="'+esc(id)+'">Calificar</button>':'');
+ }
+ function draw(){
+  const view=teacher?document.querySelector('#actview').value:'student';
+  const studentControl=document.querySelector('#actuser');
+  studentControl.style.display=view==='student'?'':'none';
+  document.querySelector('#actstudentlabel').style.display=view==='student'?'':'none';
+  if(teacher)document.querySelector('#actactivitylabel').style.display=view==='activity'?'':'none';
+  let html='';
+  if(view==='activity'){
+   const index=Number(document.querySelector('#actindex').value);
+   html='<h3>Actividad '+(index+1)+' · '+esc(ACT[index])+'</h3>'+
+    '<p class="muted">'+esc(TASKS[index][0])+'</p>'+
+    '<div class="tablewrap"><table><thead><tr><th>Alumno/a</th><th>Evidencias</th><th>Propuesta de nota</th><th>Acciones</th></tr></thead><tbody>'+
+    allStudents.map(u=>'<tr><td><b>'+esc(u.name)+'</b><br><small>'+esc(u.login)+'</small></td>'+
+     '<td>'+esc(evidence(u.id,index))+'</td><td>'+gradeCell(u.id,index)+'</td><td>'+taskButtons(u.id,index)+'</td></tr>').join('')+
+    '</tbody></table></div>';
+  }else{
+   const id=studentControl.value;
+   html='<div class="tablewrap"><table><thead><tr><th>Actividad</th><th>RA / CE</th><th>Evidencias</th><th>Calificación</th><th>Acciones</th></tr></thead><tbody>'+
+    ACT.map((title,index)=>'<tr><td><b>'+(index+1)+'.</b> '+esc(title)+'</td><td>'+esc(RA[index])+'</td>'+
+     '<td>'+esc(evidence(id,index))+'</td><td>'+gradeCell(id,index)+'</td><td>'+taskButtons(id,index)+'</td></tr>').join('')+
+    '</tbody></table></div>';
+  }
+  document.querySelector('#actrows').innerHTML=html;
+  document.querySelectorAll('[data-preview-task]').forEach(x=>x.onclick=()=>previewPDFActivity(x.dataset.student,Number(x.dataset.previewTask),false));
+  document.querySelectorAll('[data-export-task]').forEach(x=>x.onclick=()=>previewPDFActivity(x.dataset.student,Number(x.dataset.exportTask),true));
+  document.querySelectorAll('[data-autoreview]').forEach(x=>x.onclick=()=>practiceAutoReview(x.dataset.student,Number(x.dataset.autoreview)));
+  document.querySelectorAll('[data-grade]').forEach(x=>x.onclick=()=>gradeForm(x.dataset.student,Number(x.dataset.grade),draw));
+  document.querySelectorAll('[data-task]').forEach(x=>x.onclick=()=>{
+   const index=Number(x.dataset.task),id=x.dataset.student,[steps,dest]=TASKS[index];
+   const box=document.createElement('div');box.className='modalback';
+   box.innerHTML='<div class="modal"><div class="modalhead"><h2>Actividad '+(index+1)+' · '+esc(ACT[index])+'</h2>'+
+    '<button class="alt" id="taskClose">Cerrar</button></div><p><b>'+esc(RA[index])+'</b></p><p>'+esc(steps)+'</p>'+
+    '<div class="notice">Evidencias actuales de '+esc(uname(id))+': '+esc(evidence(id,index))+'. Comprueba los detalles de la actividad antes de publicar una nota.</div>'+
+    '<div class="actions"><button id="taskGo">Abrir módulo correspondiente</button></div></div>';
+   document.body.appendChild(box);box.querySelector('#taskClose').onclick=()=>box.remove();
+   box.querySelector('#taskGo').onclick=()=>{box.remove();page=dest;shell()};
+  });
+ }
+ if(teacher){document.querySelector('#actview').onchange=draw;document.querySelector('#actindex').onchange=draw}
+ document.querySelector('#actuser').onchange=draw;draw();
+}
+function exportTeacherReviewData(){
+ if(me?.role!=='profesor')return;
+ if(!confirm('El archivo incluirá los registros de trabajo de todos los alumnos. Confirma que solo se usan datos ficticios y que compartirás el archivo de forma segura. ¿Continuar?'))return;
+ const students=db.users.filter(u=>u.role==='alumno');
+ const keys=['patients','appointments','budgets','invoices','payments','histories','documents','notices','products','movements','temperatures','backupLogs','logs'];
+ const data={
+  format:'ILERNA_REVISION_DOCENTE_V1',created_at:new Date().toISOString(),
+  explanation:'Datos ficticios para revisión por el profesor. Las notas no se incluyen ni se publican.',
+  activities:ACT.map((title,index)=>({number:index+1,title,ra:RA[index],instructions:TASKS[index][0]})),
+  students:students.map(u=>{
+   const workspace=cloudWorkspaces.get(u.id)?.data||{};
+   const records={};for(const key of keys){
+    const ownerField=key==='backupLogs'?'user':key==='logs'?'by':'owner';
+    records[key]=(db[key]||[]).filter(x=>x[ownerField]===u.id);
+   }
+   return {id:u.id,name:u.name,username:u.login,week_start:u.start,week_end:u.end,
+    catalog:workspace.catalog||null,records,
+    preliminary:ACT.map((_,i)=>{const a=evaluatePractice(u.id,i);return {
+     activity:i+1,provisional:a.score,possible_after_review:a.maxAfterReview,
+     checks:a.requirements};})};
+  })
+ };
+ download('ILERNA_revision_docente_'+today()+'.json',JSON.stringify(data,null,2),'application/json');
+}
 
 // Evaluación orientativa, sin escrituras en notas ni estados de entrega.
 // Únicamente los requisitos comprobables de las 16 actividades pueden recibir puntos automáticos.
