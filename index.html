@@ -635,7 +635,7 @@ const PDF_SECTIONS=[
  ['Operaciones de cobro','Facturas y justificantes de caja'],
  ['Fichas de nuevos pacientes','Alertas, tutoría y privacidad'],
  ['Consultas y estadísticas','Listados de pacientes, citas y pagos'],
- ['Fichas depuradas','Citas modificadas','Registro de cambios'],
+ ['Pacientes P02, P05 y P07: actualización y depuración','Tarifas y horarios configurados por el alumno','Citas reprogramadas y registro de cambios'],
  ['Registro de copias de seguridad','Cambios de exportación'],
  ['Documentos de los pacientes','Fichas vinculadas'],
  ['Historia clínica en la ficha del paciente','Alertas clínicas ficticias'],
@@ -709,8 +709,31 @@ function pdfReport(userId,index){
   blocks+=pdfBlock('Pantalla: informe de actividad · '+fmt(u.start)+' a '+fmt(u.end),pdfKpi([['Pacientes',p.length],['Citas en la semana',wa.length],['Facturas de la semana',wi.length],['Cobros de la semana',money(wp.reduce((t,x)=>t+num(x.amount),0))],['Alertas sanitarias',p.filter(x=>x.alerts?.trim()).length]]));
   blocks+=pdfBlock('Pantalla: citas y estados de la semana',pdfDataTable('appointments',userId,'Citas filtradas por semana',period));
   blocks+=pdfBlock('Pantalla: cobros por modalidad en la semana',`<section class="pdf-screen"><div class="pdf-screen-head"><strong>Resumen por medios de pago · ${esc(fmt(u.start))} a ${esc(fmt(u.end))}</strong></div><table class="pdf-table"><thead><tr><th>Forma de pago</th><th>N.º operaciones</th><th>Total</th></tr></thead><tbody>${methods.length?methods.map(m=>`<tr><td>${esc(m)}</td><td>${wp.filter(x=>(x.method||'Sin especificar')===m).length}</td><td>${esc(money(wp.filter(x=>(x.method||'Sin especificar')===m).reduce((t,x)=>t+num(x.amount),0)))}</td></tr>`).join(''):'<tr><td colspan="3">Sin cobros registrados en la semana asignada</td></tr>'}</tbody></table></section>`);blocks+=pdfBlock('Pantalla: pacientes por compañía',`<section class="pdf-screen"><table class="pdf-table"><thead><tr><th>Compañía</th><th>Pacientes</th></tr></thead><tbody>${[...new Set(p.map(x=>x.company))].map(co=>`<tr><td>${esc(co)}</td><td>${p.filter(x=>x.company===co).length}</td></tr>`).join('')}</tbody></table></section>`);blocks+=pdfBlock('Listado de pacientes',pdfDataTable('patients',userId,'Consulta de pacientes'));blocks+=pdfBlock('Listado de cobros en la semana',pdfDataTable('payments',userId,'Consulta de cobros',period));break;
- case 8:
-  blocks+=pdfBlock('Pantalla: pacientes actualizados',pdfDataTable('patients',userId,'Base de datos depurada'));blocks+=pdfBlock('Pantalla: agenda modificada',pdfDataTable('appointments',userId,'Citas'));blocks+=pdfBlock('Pantalla: operaciones realizadas',pdfDataTable('logs',userId,'Registro de cambios'));break;
+ case 8: {
+  const relevantCodes=new Set(['P02','P05','P07']);
+  const targetedPatients=p.filter(x=>relevantCodes.has(String(x.code||'').trim().toUpperCase())||/\bP0[257]\b/i.test(x.notes||''));
+  const studentCatalog=cloudWorkspaces.get(userId)?.data?.catalog;
+  const myTreatments=studentCatalog?.treatments?.length?studentCatalog.treatments:structuredClone(cfg.tratamientos);
+  const myProfessionals=studentCatalog?.professionals?.length?studentCatalog.professionals:structuredClone(cfg.profesionales);
+  const origTreatments=cfg.tratamientos;
+  const changedPrices=myTreatments.filter(t=>{const initial=origTreatments.find(x=>x.codigo===t.codigo);return initial&&Number(t.precio_eur)!==Number(initial.precio_eur)});
+  const days=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  const scheduleRows=myProfessionals.flatMap(pro=>{
+   const hours=pro.horario||{};
+   return Object.entries(hours).map(([day,h])=>[pro.nombre,days[Number(day)]||day,h.active?'Trabaja':'No trabaja',h.active?(h.start+' – '+h.end):'—']);
+  });
+  const priceRows=myTreatments.map(t=>[t.codigo,t.nombre,money(t.precio_eur),changedPrices.some(c=>c.codigo===t.codigo)?'Modificado':'Tarifa inicial']);
+  const table=(headers,rows)=>'<section class="pdf-screen"><div class="pdf-screen-head"><span class="pdf-appmark">iL.</span><strong>Clínica ILERNA · Configuración individual</strong></div><div class="pdf-table-wrap"><table class="pdf-table"><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section>';
+  blocks+=pdfBlock('Pantalla: pacientes P02, P05 y P07 y depuración',
+   pdfKpi([['Pacientes de la práctica',targetedPatients.length],['P05 inactivos',targetedPatients.filter(x=>String(x.code).toUpperCase()==='P05'&&x.active===false).length],['Pacientes totales',p.length]])+
+   pdfDataTable('patients',userId,'Pacientes de la actividad 9',x=>targetedPatients.includes(x)));
+  blocks+=pdfBlock('Pantalla: catálogo de tarifas individual',table(['Código','Tratamiento','Precio actual','Estado'],priceRows));
+  blocks+=pdfBlock('Pantalla: horarios de profesionales individual',
+   scheduleRows.length?table(['Profesional','Día','Estado','Horario'],scheduleRows):'<div class="pdf-empty">El alumno mantiene el horario inicial de los profesionales. Todavía no hay cambios de horario personalizados guardados.</div>');
+  blocks+=pdfBlock('Pantalla: revisión de ortodoncia y citas reprogramadas',pdfDataTable('appointments',userId,'Agenda modificada',x=>x.tcode==='T10'||targetedPatients.some(p=>p.id===x.patient)));
+  blocks+=pdfBlock('Pantalla: registro de cambios del alumno',pdfDataTable('logs',userId,'Registro de operaciones',x=>/paciente|cita|horario|tarifa|compañía|configuraci|actualiz|editar/i.test((x.what||'')+' '+(x.detail||''))));
+  break;
+ }
  case 9:
   blocks+=pdfBlock('Pantalla: registro de exportaciones',pdfDataTable('backupLogs',userId,'Copias de seguridad'));blocks+=pdfBlock('Pantalla: registro de operaciones',pdfDataTable('logs',userId,'Exportaciones',x=>/export|import|copia/i.test(x.what+' '+x.detail)));break;
  case 10:
