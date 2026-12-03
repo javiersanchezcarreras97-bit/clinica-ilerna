@@ -437,7 +437,227 @@ const TASKS=[
 ['Registra entradas y salidas con lotes y caducidades, incidencias, ubicaciones y comprobación manual FEFO; no se exige albarán independiente.','almacen']
 ];
 function evidence(u,i){const x=a=>a.filter(v=>v.owner===u);const a=x(db.appointments),p=x(db.patients),b=x(db.budgets),f=x(db.invoices),pay=x(db.payments),h=x(db.histories),d=x(db.documents),mov=x(db.movements);let vals=[`${p.length} pacientes · ${a.length} citas`,`${a.length} citas · ${a.filter(v=>v.status==='Realizada').length} realizadas`,`${a.length} citas · ${a.filter(v=>v.status==='Anulada').length} anuladas`,`${f.length} facturas`,`${b.length} presupuestos`,`${pay.length} cobros`,`${p.length} fichas · ${p.filter(v=>v.alerts).length} alertas`,`${p.length} pacientes · ${a.length} citas · ${pay.length} cobros`,`${p.filter(v=>v.active===false).length} inactivos`,`${db.backupLogs.filter(v=>v.user===u).length} exportaciones`,`${d.length} documentos`,`${h.length} anotaciones clínicas`,`${d.filter(v=>v.type==='Informe de tratamientos').length} informes`,`${d.filter(v=>/consentimiento/i.test(v.type)).length} consentimientos`,`${x(db.products).length} productos · ${db.temperatures.filter(v=>v.owner===u).length} temperaturas`,`${mov.length} movimientos de almacén`];return vals[i]}
-function activities(){let users=me.role==='profesor'?db.users.filter(u=>u.role==='alumno'):[me];content(header('Actividades y evaluación','Guía de las 16 prácticas, accesos directos y evidencias registradas')+`<div class="card"><div class="toolbar"><label>Alumno</label><select id="actuser">${users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><span class="muted">Las evidencias son recuentos informativos: no equivalen a una corrección automática.</span></div><div class="notice">Cada PDF incluye portada, pantallas de evidencia vinculadas a esta actividad y los datos guardados por el alumno. Pulsa «Vista previa» para comprobarlo. Si todo está correcto, pulsa «Exportar PDF» y selecciona «Guardar como PDF» en el diálogo de impresión.</div><div class="notice">${me.role==='profesor'?'Puedes guardar calificaciones en borrador o publicarlas para que el alumno consulte su nota y observaciones.':'Las calificaciones y observaciones aparecerán aquí cuando el profesor las publique.'}${!gradesFeatureReady?'<br><b>Calificaciones pendientes de configurar en Supabase:</b> el profesor debe ejecutar el archivo supabase_calificaciones.sql.':''}</div><div id="actrows"></div><div class="notice">Entrega individual: abre una vista previa y guarda cada actividad como PDF para entregarla en Blackboard. Tus registros se guardan en Supabase. Conserva también copias de seguridad en Configuración.</div>${me.role==='profesor'?'<div class="toolbar"><input type="file" id="bb_import" accept=".json,application/json" aria-label="Abrir entrega de alumno"><button type="button" class="alt" id="bb_review">Revisar entrega JSON</button></div>':''}</div>`);if(me.role==='profesor'){bind('bb_review',()=>document.querySelector('#bb_import')?.click());document.querySelector('#bb_import').onchange=reviewActivityFile}function draw(){let id=$('#actuser').value;$('#actrows').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Actividad</th><th>RA / CE</th><th>Evidencia registrada</th><th>Calificación</th><th>Detalle</th></tr></thead><tbody>${ACT.map((title,i)=>{let g=db.grades.find(x=>x.user===id&&x.index===i);return `<tr><td><b>${i+1}.</b> ${esc(title)}</td><td>${RA[i]}</td><td>${esc(evidence(id,i))}</td><td>${g&&((me.role==='profesor')||g.published)?`<b>${g.score??'—'} / 10</b><br><small>${esc(g.status||'Pendiente')} · ${g.published?'Publicada':'Borrador'}</small>${g.notes?`<div class="muted" style="max-width:330px;margin-top:5px;white-space:pre-wrap"><b>Observaciones:</b> ${esc(g.notes)}</div>`:''}`:'<span class="muted">Sin nota publicada</span>'}</td><td><button class="alt small" data-task="${i}">Ver actividad</button><button class="alt small" data-preview-task="${i}" type="button">Vista previa</button><button class="small" data-export-task="${i}" type="button">Exportar PDF</button>${me.role==='profesor'?`<button class="alt small" data-grade="${i}">Calificar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`;document.querySelectorAll('[data-preview-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.previewTask),false));document.querySelectorAll('[data-export-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.exportTask),true));document.querySelectorAll('[data-grade]').forEach(x=>x.onclick=()=>gradeForm(id,Number(x.dataset.grade),draw));document.querySelectorAll('[data-task]').forEach(x=>x.onclick=()=>{let index=Number(x.dataset.task),[steps,dest]=TASKS[index];let z=document.createElement('div');z.className='modalback';z.innerHTML=`<div class="modal"><div class="modalhead"><h2>Actividad ${index+1} · ${esc(ACT[index])}</h2><button class="alt" id="taskClose">Cerrar</button></div><p><b>${RA[index]}</b></p><p>${esc(steps)}</p><div class="notice">Evidencias actuales de ${esc(uname(id))}: ${esc(evidence(id,index))}. Verifica los datos en los registros de la clínica y contrástalos con la rúbrica original del cuaderno.</div><div class="actions"><button id="taskGo">Abrir módulo correspondiente</button></div></div>`;document.body.appendChild(z);z.querySelector('#taskClose').onclick=()=>z.remove();z.querySelector('#taskGo').onclick=()=>{z.remove();page=dest;shell()}})}$('#actuser').onchange=draw;draw()}
+function activities(){let users=me.role==='profesor'?db.users.filter(u=>u.role==='alumno'):[me];content(header('Actividades y evaluación','Guía de las 16 prácticas, accesos directos y evidencias registradas')+`<div class="card"><div class="toolbar"><label>Alumno</label><select id="actuser">${users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><span class="muted">La autocorrección propone una puntuación provisional basada en evidencias detectables; nunca guarda ni publica una nota.</span></div><div class="notice">Cada PDF incluye portada, pantallas de evidencia vinculadas a esta actividad y los datos guardados por el alumno. Pulsa «Vista previa» para comprobarlo. Si todo está correcto, pulsa «Exportar PDF» y selecciona «Guardar como PDF» en el diálogo de impresión.</div><div class="notice">${me.role==='profesor'?'Puedes guardar calificaciones en borrador o publicarlas para que el alumno consulte su nota y observaciones.':'Las calificaciones y observaciones aparecerán aquí cuando el profesor las publique.'}${!gradesFeatureReady?'<br><b>Calificaciones pendientes de configurar en Supabase:</b> el profesor debe ejecutar el archivo supabase_calificaciones.sql.':''}</div><div id="actrows"></div><div class="notice">Entrega individual: abre una vista previa y guarda cada actividad como PDF para entregarla en Blackboard. Tus registros se guardan en Supabase. Conserva también copias de seguridad en Configuración.</div>${me.role==='profesor'?'<div class="toolbar"><button type="button" class="alt" id="autoBatch">Autocorregir los 30 alumnos</button><input type="file" id="bb_import" accept=".json,application/json" aria-label="Abrir entrega de alumno"><button type="button" class="alt" id="bb_review">Revisar entrega JSON</button></div>':''}</div>`);if(me.role==='profesor'){bind('autoBatch',practiceAutoBatch);bind('bb_review',()=>document.querySelector('#bb_import')?.click());document.querySelector('#bb_import').onchange=reviewActivityFile}function draw(){let id=$('#actuser').value;$('#actrows').innerHTML=`<div class="tablewrap"><table><thead><tr><th>Actividad</th><th>RA / CE</th><th>Evidencia registrada</th><th>Calificación</th><th>Detalle</th></tr></thead><tbody>${ACT.map((title,i)=>{let g=db.grades.find(x=>x.user===id&&x.index===i);return `<tr><td><b>${i+1}.</b> ${esc(title)}</td><td>${RA[i]}</td><td>${esc(evidence(id,i))}</td><td>${g&&((me.role==='profesor')||g.published)?`<b>${g.score??'—'} / 10</b><br><small>${esc(g.status||'Pendiente')} · ${g.published?'Publicada':'Borrador'}</small>${g.notes?`<div class="muted" style="max-width:330px;margin-top:5px;white-space:pre-wrap"><b>Observaciones:</b> ${esc(g.notes)}</div>`:''}`:'<span class="muted">Sin nota publicada</span>'}</td><td><button class="alt small" data-task="${i}">Ver actividad</button><button class="alt small" data-preview-task="${i}" type="button">Vista previa</button><button class="small" data-export-task="${i}" type="button">Exportar PDF</button>${me.role==='profesor'?`<button class="alt small" data-autoreview="${i}">Autocorregir</button><button class="alt small" data-grade="${i}">Calificar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>`;document.querySelectorAll('[data-preview-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.previewTask),false));document.querySelectorAll('[data-export-task]').forEach(x=>x.onclick=()=>previewPDFActivity(id,Number(x.dataset.exportTask),true));document.querySelectorAll('[data-autoreview]').forEach(x=>x.onclick=()=>practiceAutoReview(id,Number(x.dataset.autoreview)));document.querySelectorAll('[data-grade]').forEach(x=>x.onclick=()=>gradeForm(id,Number(x.dataset.grade),draw));document.querySelectorAll('[data-task]').forEach(x=>x.onclick=()=>{let index=Number(x.dataset.task),[steps,dest]=TASKS[index];let z=document.createElement('div');z.className='modalback';z.innerHTML=`<div class="modal"><div class="modalhead"><h2>Actividad ${index+1} · ${esc(ACT[index])}</h2><button class="alt" id="taskClose">Cerrar</button></div><p><b>${RA[index]}</b></p><p>${esc(steps)}</p><div class="notice">Evidencias actuales de ${esc(uname(id))}: ${esc(evidence(id,index))}. Verifica los datos en los registros de la clínica y contrástalos con la rúbrica original del cuaderno.</div><div class="actions"><button id="taskGo">Abrir módulo correspondiente</button></div></div>`;document.body.appendChild(z);z.querySelector('#taskClose').onclick=()=>z.remove();z.querySelector('#taskGo').onclick=()=>{z.remove();page=dest;shell()}})}$('#actuser').onchange=draw;draw()}
+
+
+// Evaluación orientativa, sin escrituras en notas ni estados de entrega.
+// Únicamente los requisitos comprobables de las 16 actividades pueden recibir puntos automáticos.
+// Los demás se marcan "revisión manual" y NO se consideran incumplidos.
+function evaluatePractice(studentId,index){
+ const user=db.users.find(u=>u.id===studentId&&u.role==='alumno');
+ if(!user||!Number.isInteger(index)||index<0||index>=ACT.length)return null;
+ const of=k=>(db[k]||[]).filter(x=>x.owner===studentId);
+ const patients=of('patients'),appointments=of('appointments'),budgets=of('budgets'),
+  invoices=of('invoices'),payments=of('payments'),documents=of('documents'),
+  histories=of('histories'),products=of('products'),movements=of('movements'),
+  temperatures=of('temperatures'),notices=of('notices');
+ const backups=(db.backupLogs||[]).filter(x=>x.user===studentId);
+ const logs=of('logs').concat((db.logs||[]).filter(x=>x.by===studentId));
+ const catalog=cloudWorkspaces.get(studentId)?.data?.catalog||{};
+ const norm=x=>String(x??'').trim().toUpperCase();
+ const pCode=x=>{const code=norm(x.code);const text=norm(x.notes);return code||text.match(/\bP\d{2}\b/)?.[0]||''};
+ const patient=code=>patients.find(p=>pCode(p)===code);
+ const forPatient=(collection,code)=>collection.filter(x=>x.patient===patient(code)?.id);
+ const hasValue=x=>String(x??'').trim().length>0;
+ const detail=(count,goal)=>count+' de '+goal+' registros comprobados';
+ const requirements=[];
+ function add(label,points,ok,evidence=''){
+  requirements.push({label,points,state:ok?'ok':'missing',evidence:String(evidence||'')});
+ }
+ function review(label,points,reason){
+  requirements.push({label,points,state:'review',evidence:reason||'La calidad del proceso requiere valoración del profesor.'});
+ }
+ const codes=(from,to)=>Array.from({length:to-from+1},(_,i)=>'P'+String(from+i).padStart(2,'0'));
+ const countCodes=arr=>arr.filter(c=>patient(c)).length;
+ const contains=(s,re)=>re.test(String(s||''));
+ const goodDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''));
+ const weekly=appointments.filter(x=>goodDate(x.date)&&x.date>=user.start&&x.date<=user.end);
+ const hasDocs=type=>documents.some(d=>d.type===type);
+ switch(index){
+ case 0:{
+  const base=codes(1,8),n=countCodes(base);
+  add('Alta de P01 a P08',3,n===8,detail(n,8));
+  const monday=weekly.filter(a=>a.date===user.start);
+  add('Al menos seis citas del lunes',2,monday.length>=6,monday.length+' citas el lunes');
+  add('Cita de P05 anulada',1,forPatient(appointments,'P05').some(a=>a.status==='Anulada'),
+   forPatient(appointments,'P05').filter(a=>a.status==='Anulada').length+' citas anuladas');
+  add('P05 con cita el miércoles',2,forPatient(appointments,'P05').some(a=>a.date===plus(user.start,2)&&a.status!=='Anulada'),
+   'Miércoles: '+fmt(plus(user.start,2)));
+  review('Verificar orden real de operaciones, iniciales y distribución de profesionales',2,'La ficha y el estado actual no prueban por sí solos cuándo se anuló o reprogramó.');
+  break;
+ }
+ case 1:{
+  const days=[1,2,3,4].map(n=>plus(user.start,n)),filled=days.filter(day=>weekly.some(a=>a.date===day)).length;
+  add('Agenda completada de martes a viernes',3,filled===4,detail(filled,4)+' días');
+  add('Citas con estados distintos de Programada',2,weekly.some(a=>a.status&&a.status!=='Programada'),weekly.filter(a=>a.status!=='Programada').length+' citas');
+  add('Citas realizadas o no presentadas registradas',2,weekly.some(a=>['Realizada','No acude'].includes(a.status)),weekly.filter(a=>['Realizada','No acude'].includes(a.status)).length+' citas');
+  review('Generación y contraste de listados de actividad, asistencia y anulaciones',3,'La vista de Informes y su exportación a PDF no dejan un justificante de generación en el registro.');
+  break;
+ }
+ case 2:{
+  const wanted=[['P14','T01'],['P05','T13'],['P07','T10'],['P02','T06'],['P06','T02']];
+  const hits=wanted.filter(([code,t])=>forPatient(appointments,code).some(a=>a.tcode===t)).length;
+  add('Solicitudes de P14, P05, P07, P02 y P06 registradas con su tratamiento',5,hits===5,detail(hits,5));
+  add('La urgencia P05 está registrada',2,forPatient(appointments,'P05').some(a=>a.tcode==='T13'),forPatient(appointments,'P05').filter(a=>a.tcode==='T13').length+' urgencias');
+  review('Reasignación de hueco y secuencia de cambios',3,'Solo se conserva la cita actual; no se puede certificar la reasignación sin historial detallado.');
+  break;
+ }
+ case 3:{
+  const expected=[['P08','T11'],['P05','T12'],['P04','T09']];
+  const hits=expected.filter(([code,t])=>forPatient(invoices,code).some(v=>v.tcode===t)).length;
+  add('Facturas de P08, P05 y P04 con tratamientos solicitados',5,hits===3,detail(hits,3));
+  const relevant=expected.flatMap(([code,t])=>forPatient(invoices,code).filter(v=>v.tcode===t));
+  add('Facturas con fecha, concepto, número e importe',2,relevant.length===3&&relevant.every(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)&&Number.isFinite(Number(v.total))),detail(relevant.filter(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)).length,3));
+  review('Comprobar cálculos fiscales simulados y coherencia de las tarifas',3,'El importe puede depender del catálogo individual y descuentos pactados; hay que verificar el desglose.');
+  break;
+ }
+ case 4:{
+  const records=forPatient(budgets,'P04');
+  const expected=records.filter(b=>['T08','T09'].every(t=>(b.codes||[]).includes(t)));
+  add('Presupuesto P04 con endodoncia T08 y corona T09',4,expected.length>0,expected.length+' presupuestos encontrados');
+  add('Se ha seleccionado una modalidad de pago',2,expected.some(b=>['único','tres','financiacion'].includes(b.paymentPlan)),expected.map(x=>x.paymentPlan).join(', ')||'Sin presupuesto');
+  add('Presupuesto con total calculado',1,expected.some(b=>Number.isFinite(Number(b.total))&&num(b.total)>0),expected.map(x=>money(x.total)).join(', '));
+  review('Comparación explicada entre pago único, fraccionamiento y financiación',3,'La existencia de un presupuesto no demuestra que se hayan comparado las tres modalidades.');
+  break;
+ }
+ case 5:{
+  add('Al menos tres cobros registrados',3,payments.length>=3,payments.length+' cobros');
+  add('Constan distintas formas de pago',2,new Set(payments.map(p=>p.method).filter(Boolean)).size>=2,new Set(payments.map(p=>p.method).filter(Boolean)).size+' métodos');
+  add('Cobro en efectivo con importe entregado',2,payments.some(p=>p.method==='Efectivo'&&num(p.received)>0),'Efectivos con entrega: '+payments.filter(p=>p.method==='Efectivo'&&num(p.received)>0).length);
+  review('Cálculo del cambio y explicación del impago en observaciones',3,'El ejercicio requiere interpretar el cambio, incidencias y cierre, además del registro.');
+  break;
+ }
+ case 6:{
+  const wanted=codes(9,13),hits=countCodes(wanted);
+  add('Pacientes P09 a P13 registrados',4,hits===5,detail(hits,5));
+  add('P09 tiene una alerta de salud ficticia',2,hasValue(patient('P09')?.alerts),hasValue(patient('P09')?.alerts)?'Alerta presente':'Sin alerta');
+  add('Datos administrativos de tutor, idioma y privacidad',2,[patient('P10'),patient('P11'),patient('P12'),patient('P13')].some(p=>p&&(hasValue(p.guardian)||hasValue(p.language)||p.privacy==='registrado')),'Comprobar fichas P10–P13');
+  review('Duplicado P03, pasaporte y corrección de teléfono',2,'El estado final no demuestra por sí solo si se detectó o corrigió un duplicado.');
+  break;
+ }
+ case 7:{
+  add('Pacientes con compañía asignada',2,patients.some(p=>hasValue(p.company)),patients.filter(p=>hasValue(p.company)).length+' pacientes');
+  add('Fichas con alertas clínicas simuladas',2,patients.some(p=>hasValue(p.alerts)),patients.filter(p=>hasValue(p.alerts)).length+' alertas');
+  add('Citas de la semana asignada',2,weekly.length>0,weekly.length+' citas');
+  add('Cobros con una modalidad registrada',2,payments.some(p=>hasValue(p.method)),payments.filter(p=>hasValue(p.method)).length+' cobros');
+  review('Aplicación correcta de filtros y exportación del informe',2,'No se registra qué consultas o filtros ha ejecutado cada alumno.');
+  break;
+ }
+ case 8:{
+  add('P02 tiene datos administrativos registrados',2,hasValue(patient('P02')?.phone),hasValue(patient('P02')?.phone)?'Teléfono registrado':'Sin teléfono');
+  add('P05 aparece desactivado',2,patient('P05')?.active===false,patient('P05')?.active===false?'Inactivo':'No consta inactivo');
+  add('P07 dispone de ficha',1,!!patient('P07'),patient('P07')?'Ficha localizada':'Ficha ausente');
+  add('Revisión de ortodoncia reprogramada o registrada',2,forPatient(appointments,'P07').some(a=>a.tcode==='T10'),forPatient(appointments,'P07').filter(a=>a.tcode==='T10').length+' citas T10');
+  const personalized=(catalog.treatments||[]).some(t=>{const base=cfg.tratamientos.find(v=>v.codigo===t.codigo);return base&&num(base.precio_eur)!==num(t.precio_eur)});
+  const customHours=(catalog.professionals||[]).some(p=>Object.keys(p.horario||{}).length>0);
+  add('Hay un cambio de tarifa u horario individual',1,personalized||customHours,'Tarifas modificadas: '+(personalized?'sí':'no')+' · Horarios: '+(customHours?'sí':'no'));
+  review('Confirmar cambios frente al estado inicial y secuencia de depuración',2,'No se dispone siempre de una comparación histórica completa de P02, P05, P07 y la cita.');
+  break;
+ }
+ case 9:{
+  add('Descarga de copia JSON registrada',4,backups.length>0,backups.length+' registros de copia');
+  add('Confirmación de archivo localizado y abierto',4,backups.some(v=>v.verified===true),backups.filter(v=>v.verified===true).length+' confirmaciones');
+  review('Inspección real del contenido de la copia de seguridad',2,'La confirmación es una declaración del alumno; no se puede comprobar que abrió el archivo.');
+  break;
+ }
+ case 10:{
+  const types=['Anamnesis','Justificante de asistencia','Presupuesto aceptado','Derivación a especialista','Solicitud al laboratorio'];
+  const hits=types.filter(type=>hasDocs(type)).length;
+  add('Cinco tipos de documentos obligatorios',5,hits===5,detail(hits,5));
+  add('Los documentos están vinculados a pacientes',2,types.every(type=>documents.some(d=>d.type===type&&d.patient)),types.filter(type=>documents.some(d=>d.type===type&&d.patient)).length+' vinculados');
+  review('Contenido, destinatario y adecuación de los documentos',3,'Se necesita valorar si el texto recoge correctamente el caso y las anotaciones.');
+  break;
+ }
+ case 11:{
+  const codesWanted=['P01','P04','P08'];
+  const hits=codesWanted.filter(code=>forPatient(histories,code).length>0).length;
+  add('Historia clínica en P01, P04 y P08',5,hits===3,detail(hits,3));
+  add('Anotaciones con pieza FDI, diagnóstico e indicaciones',2,codesWanted.every(code=>forPatient(histories,code).some(h=>hasValue(h.tooth)&&hasValue(h.diagnosis)&&hasValue(h.advice))),codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.tooth)&&hasValue(h.diagnosis)&&hasValue(h.advice))).length+' fichas completas');
+  add('Alerta clínica registrada para P09',1,hasValue(patient('P09')?.alerts),hasValue(patient('P09')?.alerts)?'Alerta presente':'No consta');
+  review('Adecuación de las notas dictadas y criterio de transcripción',2,'La calidad y exactitud de la historia requieren revisión humana.');
+  break;
+ }
+ case 12:{
+  const codeList=['P02','P04','P06'];
+  const hits=codeList.filter(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos')).length;
+  add('Informes de tratamiento en P02, P04 y P06',5,hits===3,detail(hits,3));
+  add('Informes guardados sin firma definitiva',2,codeList.every(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos'&&['Borrador','Pendiente de firma'].includes(d.status))),codeList.filter(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos'&&['Borrador','Pendiente de firma'].includes(d.status))).length+' informes en borrador');
+  review('Coherencia clínica del informe con citas y tratamientos',3,'El texto y la correspondencia con los tratamientos requieren revisión del profesor.');
+  break;
+ }
+ case 13:{
+  add('Consentimiento de P03 registrado',2,forPatient(documents,'P03').some(d=>contains(d.type,/consentimiento/i)),forPatient(documents,'P03').length+' documentos');
+  add('Consentimiento de P06 registrado',2,forPatient(documents,'P06').some(d=>contains(d.type,/consentimiento/i)),forPatient(documents,'P06').length+' documentos');
+  const verbal=forPatient(documents,'P07').some(d=>d.type==='Registro de consentimiento verbal')||forPatient(histories,'P07').some(h=>contains([h.reason,h.history,h.advice].join(' '),/consentimiento verbal/i));
+  add('Consentimiento verbal de P07',1,verbal,verbal?'Mención registrada':'Sin constancia');
+  add('Revocación de P03',1,forPatient(documents,'P03').some(d=>d.type==='Revocación de consentimiento'),'Revocaciones: '+forPatient(documents,'P03').filter(d=>d.type==='Revocación de consentimiento').length);
+  add('Aviso de privacidad de P12',1,forPatient(documents,'P12').some(d=>d.type==='Aviso de acceso y privacidad')||forPatient(notices,'P12').length>0,'Revisar P12');
+  review('Validez de la información y trazabilidad del consentimiento',3,'El contenido del consentimiento y las circunstancias de la revocación requieren revisión manual.');
+  break;
+ }
+ case 14:{
+  add('Inventario inicial presente',2,products.length>=8,products.length+' productos en el almacén individual');
+  add('Condiciones de conservación añadidas a los productos',2,products.filter(p=>hasValue(p.conditions)).length>=3,products.filter(p=>hasValue(p.conditions)).length+' condiciones');
+  add('Control de temperatura registrado',2,temperatures.length>0,temperatures.length+' mediciones');
+  add('Incidencias o cuarentenas registradas',1,movements.some(m=>m.kind==='cuarentena')||temperatures.some(t=>hasValue(t.notes)),movements.filter(m=>m.kind==='cuarentena').length+' incidencias');
+  review('Conservación adecuada y respuesta ante desviaciones',3,'Es necesaria revisión de temperaturas, lotes y condiciones de cada producto.');
+  break;
+ }
+ case 15:{
+  add('Entradas de productos registradas',2,movements.some(m=>m.kind==='entrada'),movements.filter(m=>m.kind==='entrada').length+' entradas');
+  add('Salidas de productos registradas',2,movements.some(m=>m.kind==='salida'),movements.filter(m=>m.kind==='salida').length+' salidas');
+  add('Se anotan lotes y caducidades',2,movements.some(m=>hasValue(m.lot)&&hasValue(m.expiry)),movements.filter(m=>hasValue(m.lot)&&hasValue(m.expiry)).length+' movimientos con lote y caducidad');
+  add('Se especifican ubicaciones e incidencias',1,movements.some(m=>hasValue(m.location))&&movements.some(m=>m.kind==='cuarentena'||hasValue(m.notes)),'Ubicaciones: '+movements.filter(m=>hasValue(m.location)).length);
+  review('Comprobación real de FEFO y exactitud del stock final',3,'El orden de consumo FEFO y el saldo correcto requieren comprobar la secuencia de movimientos.');
+  break;
+ }
+ }
+ // Comprobación defensiva: cada rúbrica debe sumar 10 puntos.
+ const possible=requirements.reduce((sum,r)=>sum+r.points,0);
+ if(Math.abs(possible-10)>0.001)throw Error('Rúbrica interna incompleta en actividad '+(index+1)+': '+possible+'/10');
+ const verified=requirements.filter(r=>r.state==='ok').reduce((sum,r)=>sum+r.points,0);
+ const reviewPoints=requirements.filter(r=>r.state==='review').reduce((sum,r)=>sum+r.points,0);
+ const completed=requirements.filter(r=>r.state==='ok').length;
+ const notFound=requirements.filter(r=>r.state==='missing').length;
+ const reviewCount=requirements.filter(r=>r.state==='review').length;
+ // Propuesta conservadora: puntos demostrables; los puntos manuales se reservan al profesor.
+ return {studentId,index,studentName:user.name,title:ACT[index],ra:RA[index],score:Math.round(verified*10)/10,maxAfterReview:Math.round((verified+reviewPoints)*10)/10,
+  completed,notFound,reviewCount,requirements,checkedAt:new Date().toLocaleString('es-ES')};
+}
+function practiceAutoReview(studentId,index){
+ if(me?.role!=='profesor')return;
+ const result=evaluatePractice(studentId,index);if(!result)return alert('Alumno o actividad no válidos.');
+ const statuses={ok:'✓ Comprobado',missing:'✕ No encontrado',review:'◷ Revisión manual'};
+ const rows=result.requirements.map(r=>'<tr><td>'+esc(r.label)+'</td><td>'+esc(statuses[r.state])+
+  '</td><td>'+esc(r.state==='ok'?r.points+' / '+r.points:r.state==='review'?'Pendiente / '+r.points:'0 / '+r.points)+
+  '</td><td>'+esc(r.evidence||'—')+'</td></tr>').join('');
+ const body=dochead('AUTOCORRECCIÓN ORIENTATIVA','Actividad '+(index+1)+' · '+result.studentName)+
+  '<div class="notice"><b>Nota provisional comprobada: '+result.score.toFixed(1).replace('.',',')+' / 10</b> · Margen pendiente de valoración: hasta '+result.maxAfterReview.toFixed(1).replace('.',',')+' / 10.</div>'+
+  '<p><b>'+esc(result.title)+'</b> · '+esc(result.ra)+'</p>'+
+  '<p>Se han verificado '+result.completed+' requisitos; '+result.notFound+' no se han encontrado y '+result.reviewCount+' requieren revisión docente.</p>'+
+  '<div class="tablewrap"><table><thead><tr><th>Requisito</th><th>Estado</th><th>Puntos</th><th>Evidencia</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+  '<p class="muted">Análisis automático de requisitos detectables en los registros actuales. La ausencia de evidencia no demuestra que nunca se haya realizado la operación. Las comprobaciones no evalúan la calidad clínica ni sustituyen la rúbrica oficial. Ninguna nota se ha guardado, modificado ni publicado.</p>';
+ openDoc('Autocorrección · '+result.studentName+' · Actividad '+(index+1),body);
+}
+function practiceAutoBatch(){
+ if(me?.role!=='profesor')return;
+ const students=db.users.filter(u=>u.role==='alumno');
+ const results=students.map(u=>({student:u,
+  checks:ACT.map((_,i)=>evaluatePractice(u.id,i))}));
+ const body='<div class="notice">Notas provisionales conservadoras: representan puntos comprobados, no calificaciones finales. Los criterios marcados «Revisión manual» pueden sumar puntos tras tu valoración. Ninguna nota se guarda o publica.</div>'+
+  '<div class="tablewrap" style="overflow:auto"><table><thead><tr><th>Alumno</th><th>Actividades con puntos</th><th>Puntos verificados de 160</th><th>Media orientativa</th><th>Requisitos pendientes</th></tr></thead><tbody>'+
+  results.map(({student,checks})=>{const points=checks.reduce((n,r)=>n+r.score,0),pending=checks.reduce((n,r)=>n+r.reviewCount,0);
+   return '<tr><td>'+esc(student.name)+'</td><td>'+checks.filter(r=>r.score>0).length+' / 16</td><td>'+points.toFixed(1).replace('.',',')+'</td><td>'+(points/16).toFixed(1).replace('.',',')+' / 10</td><td>'+pending+'</td></tr>';
+  }).join('')+'</tbody></table></div>'+
+  '<p class="muted">Para revisar los criterios concretos, selecciona al alumno en Actividades y pulsa «Autocorregir» junto al ejercicio.</p>';
+ const dlg=modal('Autocorrección de toda la clase',body,()=>false,true,'Cerrar');
+ dlg.querySelector('button[type="submit"]').onclick=e=>{e.preventDefault();dlg.remove()};
+ const csv=['Alumno;Usuario;Actividad;Nota provisional comprobada;Máximo tras revisión;Requisitos comprobados;No encontrados;Revisión manual'];
+ for(const {student,checks} of results)for(const r of checks)csv.push([student.name,student.login,r.index+1,r.score,r.maxAfterReview,r.completed,r.notFound,r.reviewCount].map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';'));
+ const control=document.createElement('button');control.type='button';control.className='alt';control.textContent='Exportar resultados provisionales CSV';
+ control.onclick=()=>download('ILERNA_autocorreccion_provisional.csv',csv.join('\n'),'text/csv');
+ dlg.querySelector('.actions').prepend(control);
+}
 
 function gradeForm(id,index,callback){
  if(me.role!=='profesor')return;
