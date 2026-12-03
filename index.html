@@ -239,7 +239,7 @@ function reports(){
   '<div class="card"><div class="toolbar">'+
   (me.role==='profesor'?'<select id="repowner"><option value="todos">Todos los alumnos</option>'+db.users.filter(u=>u.role==='alumno').map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>':'')+
   '<label>Desde</label><input type="date" id="repfrom"><label>Hasta</label><input type="date" id="repto">'+
-  '<button type="button" id="repgenerate">Generar resumen</button><button type="button" class="alt" id="repexport">Exportar CSV</button></div>'+
+  '<button type="button" id="repgenerate">Generar resumen</button><button type="button" class="alt" id="reppdf">Exportar resumen en PDF</button><button type="button" class="alt" id="repexport">Exportar CSV</button></div>'+
   '<p id="repmessage" class="muted" role="status">Selecciona un intervalo de fechas si lo necesitas y pulsa «Generar resumen».</p><div id="reps"></div></div>');
  function getRows(){
   const owner=$('#repowner')?.value||own,from=$('#repfrom')?.value||'',to=$('#repto')?.value||'';
@@ -276,6 +276,38 @@ function reports(){
    '<div><h3>Alertas médicas y ausencias</h3><p>'+alertCount+' fichas con alerta · '+a.filter(x=>x.status==='No acude').length+' citas sin asistencia</p></div></div>';
  }
  bind('repgenerate',draw);
+ bind('reppdf',()=>{
+  let data;try{data=getRows()}catch(error){alert(error.message);return}
+  const {p,a,pay,inv,from,to,owner}=data;
+  const period=from||to?'Del '+(from?fmt(from):'inicio')+' al '+(to?fmt(to):'final'):'Todas las fechas';
+  const userLabel=owner==='todos'?'Toda la clase':(db.users.find(u=>u.id===owner)?.name||me.name||'Mi clínica');
+  const grouped=(values,selector)=>[...new Set(values.map(selector))].map(k=>[k,values.filter(v=>selector(v)===k).length]);
+  const statuses=['Programada','Realizada','Anulada','No acude'].map(status=>[status,a.filter(v=>v.status===status).length]);
+  const companies=grouped(p,x=>x.company||'Sin compañía');
+  const treatments=grouped(a,x=>tt(x.tcode)?.nombre||x.tcode||'Sin tratamiento');
+  const paymentTypes=[...new Set(pay.map(x=>x.method||'Sin especificar'))].map(method=>[method,money(pay.filter(x=>(x.method||'Sin especificar')===method).reduce((sum,x)=>sum+num(x.amount),0))]);
+  const summary=dochead('RESUMEN DE ACTIVIDAD DE LA CLÍNICA',userLabel+' · '+period)+
+   '<h3>Datos del informe</h3>'+infoTable([['Alumno / responsable',userLabel],['Periodo analizado',period],['Fecha de emisión',new Date().toLocaleDateString('es-ES')]])+
+   '<h3>Indicadores generales</h3>'+infoTable([
+     ['Pacientes registrados',p.length],
+     ['Citas',a.length],
+     ['Facturas emitidas',inv.length],
+     ['Total facturado (simulado)',money(inv.reduce((sum,x)=>sum+num(x.total),0))],
+     ['Cobros registrados',pay.length],
+     ['Total cobrado (simulado)',money(pay.reduce((sum,x)=>sum+num(x.amount),0))]
+   ])+
+   '<h3>Estados de las citas</h3>'+infoTable(statuses)+
+   '<h3>Pacientes por compañía</h3>'+infoTable(companies.length?companies:[['Sin registros','—']])+
+   '<h3>Tratamientos citados</h3>'+infoTable(treatments.length?treatments:[['Sin registros','—']])+
+   '<h3>Cobros por forma de pago</h3>'+infoTable(paymentTypes.length?paymentTypes:[['Sin registros','—']])+
+   '<h3>Alertas e incidencias</h3>'+infoTable([
+     ['Pacientes con alertas registradas',p.filter(x=>String(x.alerts||'').trim()).length],
+     ['Citas sin asistencia',a.filter(x=>x.status==='No acude').length],
+     ['Citas anuladas',a.filter(x=>x.status==='Anulada').length]
+   ])+
+   '<p style="font-size:11px;margin-top:18px">Informe generado con los datos registrados en Clínica ILERNA. Los pacientes reflejan las fichas del alumno, mientras que los indicadores económicos y las citas se filtran por el periodo elegido. Documento exclusivamente docente.</p>';
+  openDoc('Resumen de clínica · '+userLabel,summary);
+ });
  bind('repexport',()=>{
   let data;try{data=getRows()}catch(error){alert(error.message);return}
   const {p,a,pay,inv}=data;
