@@ -793,7 +793,13 @@ function evaluatePractice(studentId,index){
   const verbal=forPatient(documents,'P07').some(d=>d.type==='Registro de consentimiento verbal')||forPatient(histories,'P07').some(h=>contains([h.reason,h.history,h.advice].join(' '),/consentimiento verbal/i));
   add('Consentimiento verbal de P07',1,verbal,verbal?'Mención registrada':'Sin constancia');
   add('Revocación de P03',1,forPatient(documents,'P03').some(d=>d.type==='Revocación de consentimiento'),'Revocaciones: '+forPatient(documents,'P03').filter(d=>d.type==='Revocación de consentimiento').length);
-  add('Aviso de privacidad de P12',1,forPatient(documents,'P12').some(d=>d.type==='Aviso de acceso y privacidad')||forPatient(notices,'P12').length>0,'Revisar P12');
+  // La simulación también permite dejar constancia del aviso desde la propia ficha del paciente.
+  // Evitar falsos negativos cuando se marcó expresamente la información de privacidad como registrada.
+  const privacyRecorded=/^registrad[oa]$/i.test(String(patient('P12')?.privacy||'').trim());
+  const privacyDocument=forPatient(documents,'P12').some(d=>d.type==='Aviso de acceso y privacidad');
+  const privacyNotice=forPatient(notices,'P12').some(n=>/privacidad|protecci[oó]n de datos|datos personales/i.test([n.type,n.message,n.notes].join(' ')));
+  add('Aviso de privacidad de P12',1,privacyRecorded||privacyDocument||privacyNotice,
+   privacyRecorded?'Información de privacidad registrada en la ficha P12':privacyDocument?'Documento de privacidad de P12 registrado':privacyNotice?'Aviso de privacidad de P12 registrado':'No consta registro de privacidad para P12');
   review('Validez de la información y trazabilidad del consentimiento',3,'El contenido del consentimiento y las circunstancias de la revocación requieren revisión manual.');
   break;
  }
