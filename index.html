@@ -772,9 +772,13 @@ function evaluatePractice(studentId,index){
   add('Historia clínica en P01, P04 y P08',5,hits===3,detail(hits,3));
   const fdiCode=value=>{const m=String(value||'').match(/(?:^|\D)([1-8][1-8])(?:\D|$)/);return m?m[1]:''};
   const fdiHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>fdiCode(h.tooth))).length;
-  const clinicalHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.diagnosis)&&hasValue(h.advice))).length;
+  const initialNotes=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.reason)||hasValue(h.examination)||hasValue(h.history))).length;
+  const diagnosisHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.diagnosis))).length;
+  const adviceHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.advice))).length;
   add('Piezas FDI registradas en P01, P04 y P08',1,fdiHits===3,detail(fdiHits,3)+' fichas con número FDI');
-  add('Diagnóstico e indicaciones del profesional en P01, P04 y P08',1,clinicalHits===3,detail(clinicalHits,3)+' fichas con diagnóstico e indicaciones');
+  add('Anotaciones clínicas iniciales registradas en P01, P04 y P08',0.5,initialNotes===3,detail(initialNotes,3)+' fichas con motivo, antecedentes o exploración');
+  add('Diagnóstico dictado e indicaciones para P01, P04 y P08',0.5,diagnosisHits===3&&adviceHits===3,
+   detail(diagnosisHits,3)+' diagnósticos; '+detail(adviceHits,3)+' indicaciones. Se comprueban estos campos, no solo el motivo de consulta.');
   add('Alerta clínica registrada para P09',1,hasValue(patient('P09')?.alerts),hasValue(patient('P09')?.alerts)?'Alerta presente':'No consta');
   review('Adecuación de las notas dictadas y criterio de transcripción',2,'La calidad y exactitud de la historia requieren revisión humana.');
   break;
