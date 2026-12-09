@@ -798,11 +798,19 @@ function evaluatePractice(studentId,index){
   break;
  }
  case 14:{
-  add('Inventario inicial presente',2,products.length>=8,products.length+' productos en el almacén individual');
-  add('Condiciones de conservación añadidas a los productos',2,products.filter(p=>hasValue(p.conditions)).length>=3,products.filter(p=>hasValue(p.conditions)).length+' condiciones');
+  const baseNames=new Set(INIT_ITEMS.map(([name])=>name.trim().toLocaleLowerCase('es-ES')));
+  const baseProducts=products.filter(p=>baseNames.has(String(p.name||'').trim().toLocaleLowerCase('es-ES')));
+  const newProducts=products.filter(p=>!baseNames.has(String(p.name||'').trim().toLocaleLowerCase('es-ES')));
+  const savedConditions=products.filter(p=>hasValue(p.conditions));
+  const initialConditions=baseProducts.filter(p=>hasValue(p.conditions));
+  // Diferenciar alta de productos y anotaciones de conservación; no exigir un mínimo arbitrario de tres.
+  add('Inventario inicial revisado y conservado',1,baseProducts.length===INIT_ITEMS.length,detail(baseProducts.length,INIT_ITEMS.length)+' productos iniciales');
+  add('Dos productos ausentes añadidos al inventario',1,newProducts.length>=2,newProducts.length+' productos adicionales: '+newProducts.map(p=>p.name).join(', '));
+  add('Se han registrado condiciones de conservación',1,savedConditions.length>0,savedConditions.length+' productos con anotaciones de conservación');
+  add('Actualización de las condiciones de productos iniciales',1,initialConditions.length>0,initialConditions.length+' productos iniciales con condiciones registradas');
   add('Control de temperatura registrado',2,temperatures.length>0,temperatures.length+' mediciones');
-  add('Incidencias o cuarentenas registradas',1,movements.some(m=>m.kind==='cuarentena')||temperatures.some(t=>hasValue(t.notes)),movements.filter(m=>m.kind==='cuarentena').length+' incidencias');
-  review('Conservación adecuada y respuesta ante desviaciones',3,'Es necesaria revisión de temperaturas, lotes y condiciones de cada producto.');
+  add('Incidencias o cuarentenas registradas',1,movements.some(m=>m.kind==='cuarentena')||temperatures.some(t=>hasValue(t.notes)),movements.filter(m=>m.kind==='cuarentena').length+' cuarentenas · '+temperatures.filter(t=>hasValue(t.notes)).length+' incidencias de temperatura');
+  review('Conservación adecuada y respuesta ante desviaciones',3,'Comprobar el contenido de las condiciones, la adecuación de las temperaturas y las medidas adoptadas. Una anotación genérica no demuestra una conservación correcta.');
   break;
  }
  case 15:{
