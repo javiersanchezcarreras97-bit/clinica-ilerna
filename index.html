@@ -513,6 +513,7 @@ function activities(){
   (teacher?'<span id="actactivitylabel" style="display:none"><label>Actividad</label><select id="actindex">'+ACT.map((title,i)=>'<option value="'+i+'">'+(i+1)+'. '+esc(title)+'</option>').join('')+'</select></span>':'')+
   '</div>';
  content(header('Actividades y evaluación',teacher?'Revisión docente de requisitos, evidencias y calificaciones':'Mi progreso · Requisitos comprobados y tareas pendientes de cada actividad')+
+  (teacher?'<div class="card"><div class="toolbar"><button type="button" id="publishAllGrades" style="background:#187b65">Publicar todas las notas corregidas</button><span id="publishGradesStatus" class="muted" role="status">Solo se publican las notas ya guardadas como borrador.</span></div></div>':'')+
   '<div class="card">'+selector+
   (teacher?'<div class="notice">Las puntuaciones automáticas son orientativas: comprueban registros existentes y señalan las tareas que requieren revisión humana. <b>No guardan ni publican notas.</b> Al corregir, contrasta cada requisito con el trabajo real del alumno.</div>':'<div class="notice"><b>Mi progreso de práctica.</b> Puedes consultar qué requisitos se detectan en tus registros y cuáles debes revisar. Los puntos comprobados son orientativos, <b>no son una nota oficial</b>. «No encontrado» puede significar que falta un dato identificador; «Revisión manual» requiere que lo confirme el profesor.</div><div id="myProgressSummary"></div>')+
   '<div id="actrows"></div>'+
@@ -523,6 +524,7 @@ function activities(){
    '<p class="muted">Selecciona una actividad para ver el enunciado y descargar el PDF de evidencias.</p>')+
   '</div>');
  if(teacher){
+  bind('publishAllGrades',publishAllCorrectedGrades);
   bind('autoBatch',practiceAutoBatch);
   bind('exportGradesPdf',()=>exportGradesPDF(false));
   bind('exportAllGradesPdf',()=>exportGradesPDF(true));
@@ -598,7 +600,7 @@ function activities(){
   });
  }
  if(teacher){document.querySelector('#actview').onchange=draw;document.querySelector('#actindex').onchange=draw}
- document.querySelector('#actuser').onchange=draw;draw();
+ document.querySelector('#actuser').onchange=draw;window.__ilernaRefreshGradeList=draw;draw();
 }
 
 function exportGradesPDF(allClass=false){
@@ -1016,6 +1018,32 @@ function practiceAutoBatch(){
  const control=document.createElement('button');control.type='button';control.className='alt';control.textContent='Exportar resultados provisionales CSV';
  control.onclick=()=>download('ILERNA_autocorreccion_provisional.csv',csv.join('\n'),'text/csv');
  dlg.querySelector('.actions').prepend(control);
+}
+
+async function publishAllCorrectedGrades(){
+ if(me?.role!=='profesor'||!gradesFeatureReady)return alert('Las calificaciones no están disponibles.');
+ const studentIds=cloudProfiles.filter(p=>p.role==='alumno'&&p.course_id===cloudProfile.course_id).map(p=>p.id);
+ if(!studentIds.length)return alert('No hay alumnos del curso para publicar.');
+ const drafted=db.grades.filter(g=>!g.published&&g.score!=null&&g.score!==''&&Number.isFinite(Number(g.score))&&Number(g.score)>=0&&Number(g.score)<=10&&cloudProfiles.some(p=>studentIds.includes(p.id)&&p.username===g.user));
+ if(!drafted.length)return alert('No hay calificaciones corregidas pendientes de publicar.');
+ if(!confirm('Se harán visibles '+drafted.length+' notas guardadas como borrador. No se asignarán notas nuevas a alumnos sin corregir. ¿Confirmas la publicación conjunta?'))return;
+ const button=document.querySelector('#publishAllGrades'),state=document.querySelector('#publishGradesStatus');
+ button.disabled=true;state.textContent='Publicando notas…';
+ try{
+  const {data,error}=await cloudClient.from('activity_grades').update({published:true,teacher_id:cloudProfile.id,updated_at:new Date().toISOString()})
+   .in('student_id',studentIds).eq('published',false).not('score','is',null)
+   .select('student_id,activity_index,score,status,notes,published,updated_at');
+  if(error)throw error;
+  for(const grade of data||[]){
+   const profile=cloudProfiles.find(p=>p.id===grade.student_id);if(!profile)continue;
+   db.grades=db.grades.filter(g=>!(g.user===profile.username&&g.index===grade.activity_index));
+   db.grades.push({user:profile.username,index:grade.activity_index,score:grade.score,status:grade.status,notes:grade.notes,published:true,updated_at:grade.updated_at});
+  }
+  state.textContent='Publicadas '+(data||[]).length+' notas. Ya son visibles para sus alumnos.';
+  if(typeof window.__ilernaRefreshGradeList==='function')window.__ilernaRefreshGradeList();
+  alert('Publicadas '+(data||[]).length+' notas. Las actividades sin nota siguen pendientes.');
+ }catch(err){state.textContent='Error al publicar: '+err.message;alert(state.textContent)}
+ finally{button.disabled=false}
 }
 
 function gradeForm(id,index,callback){
