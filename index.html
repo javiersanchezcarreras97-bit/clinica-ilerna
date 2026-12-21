@@ -1146,6 +1146,60 @@ async function saveBackupWithoutNavigation(filename,contents,mime){
  }
 }
 
+
+function showBackupInsideApp(filename,contents,format){
+ const existing=document.querySelector('#backup-android-modal');
+ if(existing)existing.remove();
+ const overlay=document.createElement('div');
+ overlay.id='backup-android-modal';
+ overlay.className='modalback';
+ overlay.innerHTML='<div class="modal wide" role="dialog" aria-modal="true" aria-label="Copia para Android">'+
+  '<div class="modalhead"><h2>Copia preparada para tu tablet</h2><button type="button" class="alt" data-close>✕ Cerrar</button></div>'+
+  '<p>Tu navegador no permite compartir archivos directamente. Para no salir de Clínica ILERNA, copia este contenido y guárdalo en una aplicación de archivos o notas con el nombre indicado. La copia contiene datos ficticios de tus prácticas.</p>'+
+  '<p><strong id="backup-android-filename"></strong></p>'+
+  '<textarea id="backup-android-text" readonly spellcheck="false" aria-label="Contenido completo de la copia" style="width:100%;height:220px;max-height:38vh;font:12px monospace"></textarea>'+
+  '<div class="actions"><button type="button" id="backup-android-copy">Copiar contenido</button><button type="button" class="alt" data-close>Cerrar</button></div>'+
+  '<p id="backup-android-feedback" role="status">No se registrará la descarga hasta que confirmes que has guardado la copia.</p></div>';
+ document.body.appendChild(overlay);
+ overlay.querySelector('#backup-android-filename').textContent=filename;
+ const input=overlay.querySelector('#backup-android-text');
+ input.value=contents;
+ overlay.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>overlay.remove());
+ overlay.querySelector('#backup-android-copy').onclick=async()=>{
+  let copied=false;
+  try{
+   if(navigator.clipboard?.writeText){
+    await navigator.clipboard.writeText(contents);copied=true;
+   }
+  }catch(err){console.warn('Portapapeles no disponible',err)}
+  if(!copied){
+   input.focus();input.select();
+   try{copied=document.execCommand('copy')}catch(err){copied=false}
+  }
+  overlay.querySelector('#backup-android-feedback').textContent=copied
+   ?'Contenido copiado. Pégalo y guárdalo en una aplicación de archivos o notas; después utiliza «He comprobado el archivo descargado» únicamente si has podido abrirlo.'
+   :'Selecciona el contenido de la caja y cópialo manualmente para guardarlo.';
+ };
+}
+async function saveBackupOnAndroid(filename,contents,mime){
+ // Web Share Level 2: Android ofrece Guardar en Archivos / Drive / apps disponibles sin salir de la pestaña.
+ try{
+  if(typeof File==='function'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
+   const file=new File([contents],filename,{type:mime});
+   if(navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:'Copia de Clínica ILERNA'});
+    return true;
+   }
+  }
+ }catch(err){
+  if(err?.name==='AbortError')return false;
+  console.warn('Compartir archivo en Android no disponible',err);
+ }
+ // No abrir enlaces blob, iframes ni pestañas nuevas en Android.
+ showBackupInsideApp(filename,contents,mime==='application/json'?'json':'csv');
+ return false;
+}
+
 // Descarga individual de actividad 10. Solo datos del usuario y sin redireccionar ni cerrar sesión.
 async function exportStudentBackup(format='json'){
  if(!me||!cloudProfile)return;
@@ -1168,8 +1222,15 @@ async function exportStudentBackup(format='json'){
    filename='Clinica_ILERNA_copia_'+me.id+'_'+today()+'.json';
    body=JSON.stringify(snapshot,null,2);mime='application/json';
   }
-  // Guardar primero el archivo fuera de la navegación principal. No registrar evidencia si se cancela.
-  const saved=await saveBackupWithoutNavigation(filename,body,mime);
+  // En Android se utiliza el sistema nativo de compartir archivos. No abrir Blob en la pestaña principal.
+  // En navegadores Android sin Web Share compatible, mostrar el archivo dentro de la clínica para copiarlo.
+  const isAndroid=/Android/i.test(navigator.userAgent||'');
+  let saved=false;
+  if(isAndroid){
+   saved=await saveBackupOnAndroid(filename,body,mime);
+  }else{
+   saved=await saveBackupWithoutNavigation(filename,body,mime);
+  }
   if(!saved)return;
   // La sesión puede haberse cerrado durante un diálogo del sistema: evitar escribir en otra cuenta.
   if(!me||!cloudProfile)return;
@@ -1182,7 +1243,7 @@ async function exportStudentBackup(format='json'){
   alert('No se pudo generar la copia de seguridad: '+err.message);
  }
 }
-function settings(){let c=db.settings.company;content(header('Configuración maestra','Empresa ficticia, profesionales y catálogo de tratamientos')+`<div class="notice">Cada usuario tiene sus propias compañías, tarifas y horarios profesionales. Los cambios se guardan en tu espacio individual de Supabase y no modifican las tarifas de otros usuarios. Los documentos ya emitidos conservan sus totales registrados.</div>`+`<div class="card"><h2>Empresa</h2>${infoTable(Object.entries(c))}</div><div class="card"><h2>Profesionales y gabinetes</h2><p class="muted">Personaliza los horarios sin modificar los de tus compañeros.</p><div class="tablewrap"><table><tr><th>Profesional</th><th>Gabinete</th><th>Horario</th></tr>${profs().map(p=>`<tr><td>${esc(p.nombre)} · ${esc(p.funcion)}</td><td>${esc(p.gabinete)}</td><td><button class="alt small" data-edit-schedule="${esc(p.codigo)}">Modificar horario</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Catálogo de tratamientos</h2><div class="tablewrap"><table><tr><th>Código</th><th>Tratamiento</th><th>Duración</th><th>Precio</th><th>IVA educativo</th><th>Profesionales</th><th>Acciones</th></tr>${trts().map(t=>`<tr><td>${t.codigo}</td><td>${esc(t.nombre)}</td><td>${t.duracion_min} min</td><td>${money(t.precio_eur)}</td><td>${esc(t.iva_docente)}</td><td>${esc(t.profesionales)}</td><td><button class="alt small" data-edit-tariff="${esc(t.codigo)}">Modificar precio</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Compañías y coberturas</h2><div class="toolbar"><button id="addCompany">+ Añadir compañía</button></div>${db.settings.mutuas.map(m=>`<p><b>${esc(m.nombre)}</b> ${m.active===false?'(Inactiva)':''} · Descuento general ${Math.round(m.descuento*100)} % · Cubiertos ${esc((m.cubiertos||[]).join(', ')||'Ninguno')} · Precios concertados: ${Object.keys(m.precios_especiales||{}).length}${m.limite_anual?' · Limpieza anual cubierta (simplificación)':''} <button class="alt small" data-edit-company="${esc(m.nombre)}">Editar compañía</button></p>`).join('')}</div><div class="card"><h2>Copias de seguridad y portabilidad · Actividad 10</h2><div class="toolbar"><button type="button" id="backup">Descargar copia JSON</button><button type="button" id="backupcsv" class="alt">Descargar copia CSV (alternativa)</button><button type="button" id="backupverify" class="alt">He comprobado el archivo descargado</button><button type="button" id="restore" class="alt">Importar copia</button><input id="restorefile" type="file" accept=".json,application/json" style="display:none"></div><p id="backup-status" class="muted" role="status">Ambas opciones crean una copia de tus registros ficticios sin salir de la aplicación. Si tu navegador bloquea una descarga, prueba CSV. Localiza y abre el archivo antes de confirmar la actividad.</p><p class="muted">El CSV contiene todas las colecciones propias en filas JSON; no sirve para restauración automática. Para conservar una copia restaurable, utiliza JSON. Importar está deshabilitado en esta versión online para evitar sobrescribir registros.</p></div>`);bind('backup',()=>exportStudentBackup('json'));bind('backupcsv',()=>exportStudentBackup('csv'));bind('backupverify',()=>{if(!confirm('¿Has localizado y abierto el archivo JSON descargado en tu dispositivo? Confirma solo después de comprobarlo.'))return;db.backupLogs.push({date:today(),user:me.id,verified:true});save('Verificación de copia','El usuario confirma que ha localizado y abierto el archivo JSON');alert('Confirmación registrada. Se incluirá como evidencia en la actividad 10.');});bind('addCompany',()=>editPrivateCompany());document.querySelectorAll('[data-edit-company]').forEach(x=>x.onclick=()=>editPrivateCompany(x.dataset.editCompany));document.querySelectorAll('[data-edit-tariff]').forEach(x=>x.onclick=()=>editTreatmentPrice(x.dataset.editTariff));document.querySelectorAll('[data-edit-schedule]').forEach(x=>x.onclick=()=>editProfessionalSchedule(x.dataset.editSchedule));bind('restore',()=>alert('La restauración directa está deshabilitada en la nube para evitar sobrescribir registros de otros usuarios. Conserva el JSON y solicita ayuda al profesor.'));$('#restorefile').onchange=async e=>{alert('Restauración no disponible en la versión online.');return;if(!confirm('¿Sustituir todos los datos locales por la copia?'))return;try{let v=JSON.parse(await e.target.files[0].text());if(!v.users||!v.patients||!v.appointments)throw Error('Datos incompatibles');db=v;save('Importar copia','Restauración local');me=db.users.find(u=>u.id===me.id)||null;me?shell():login()}catch(err){alert('Copia no válida: '+err.message)}};bind('editcompany',()=>{alert('En la versión online, la configuración de empresa se modifica en los archivos del proyecto para que todos compartan los mismos valores.');return;let body='<div class="formgrid">'+Object.entries(c).map(([k,v],i)=>field('company'+i,k,v)).join('')+'</div>';modal('Editar empresa ficticia',body,()=>{Object.keys(c).forEach((k,i)=>c[k]=val('company'+i));save('Editar empresa','Configuración');settings()},true)})}
+function settings(){let c=db.settings.company;content(header('Configuración maestra','Empresa ficticia, profesionales y catálogo de tratamientos')+`<div class="notice">Cada usuario tiene sus propias compañías, tarifas y horarios profesionales. Los cambios se guardan en tu espacio individual de Supabase y no modifican las tarifas de otros usuarios. Los documentos ya emitidos conservan sus totales registrados.</div>`+`<div class="card"><h2>Empresa</h2>${infoTable(Object.entries(c))}</div><div class="card"><h2>Profesionales y gabinetes</h2><p class="muted">Personaliza los horarios sin modificar los de tus compañeros.</p><div class="tablewrap"><table><tr><th>Profesional</th><th>Gabinete</th><th>Horario</th></tr>${profs().map(p=>`<tr><td>${esc(p.nombre)} · ${esc(p.funcion)}</td><td>${esc(p.gabinete)}</td><td><button class="alt small" data-edit-schedule="${esc(p.codigo)}">Modificar horario</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Catálogo de tratamientos</h2><div class="tablewrap"><table><tr><th>Código</th><th>Tratamiento</th><th>Duración</th><th>Precio</th><th>IVA educativo</th><th>Profesionales</th><th>Acciones</th></tr>${trts().map(t=>`<tr><td>${t.codigo}</td><td>${esc(t.nombre)}</td><td>${t.duracion_min} min</td><td>${money(t.precio_eur)}</td><td>${esc(t.iva_docente)}</td><td>${esc(t.profesionales)}</td><td><button class="alt small" data-edit-tariff="${esc(t.codigo)}">Modificar precio</button></td></tr>`).join('')}</table></div></div><div class="card"><h2>Compañías y coberturas</h2><div class="toolbar"><button id="addCompany">+ Añadir compañía</button></div>${db.settings.mutuas.map(m=>`<p><b>${esc(m.nombre)}</b> ${m.active===false?'(Inactiva)':''} · Descuento general ${Math.round(m.descuento*100)} % · Cubiertos ${esc((m.cubiertos||[]).join(', ')||'Ninguno')} · Precios concertados: ${Object.keys(m.precios_especiales||{}).length}${m.limite_anual?' · Limpieza anual cubierta (simplificación)':''} <button class="alt small" data-edit-company="${esc(m.nombre)}">Editar compañía</button></p>`).join('')}</div><div class="card"><h2>Copias de seguridad y portabilidad · Actividad 10</h2><div class="toolbar"><button type="button" id="backup">Guardar copia JSON / Android</button><button type="button" id="backupcsv" class="alt">Guardar copia CSV / Android</button><button type="button" id="backupverify" class="alt">He comprobado el archivo descargado</button><button type="button" id="restore" class="alt">Importar copia</button><input id="restorefile" type="file" accept=".json,application/json" style="display:none"></div><p id="backup-status" class="muted" role="status">En tablets Android se abre el menú nativo para guardar o compartir el archivo (elige Archivos, Drive u otra aplicación compatible). Si el navegador no lo admite, se mostrará el contenido dentro de la clínica para copiarlo, sin salir de la página. Confirma la actividad solo después de comprobar el archivo.</p><p class="muted">El CSV contiene todas las colecciones propias en filas JSON; no sirve para restauración automática. Para conservar una copia restaurable, utiliza JSON. Importar está deshabilitado en esta versión online para evitar sobrescribir registros.</p></div>`);bind('backup',()=>exportStudentBackup('json'));bind('backupcsv',()=>exportStudentBackup('csv'));bind('backupverify',()=>{if(!confirm('¿Has guardado y abierto una copia JSON o CSV en tu dispositivo? Confirma solo después de comprobarlo.'))return;db.backupLogs.push({date:today(),user:me.id,verified:true});save('Verificación de copia','El usuario confirma que ha localizado y abierto una copia JSON o CSV');alert('Confirmación registrada. Se incluirá como evidencia en la actividad 10.');});bind('addCompany',()=>editPrivateCompany());document.querySelectorAll('[data-edit-company]').forEach(x=>x.onclick=()=>editPrivateCompany(x.dataset.editCompany));document.querySelectorAll('[data-edit-tariff]').forEach(x=>x.onclick=()=>editTreatmentPrice(x.dataset.editTariff));document.querySelectorAll('[data-edit-schedule]').forEach(x=>x.onclick=()=>editProfessionalSchedule(x.dataset.editSchedule));bind('restore',()=>alert('La restauración directa está deshabilitada en la nube para evitar sobrescribir registros de otros usuarios. Conserva el JSON y solicita ayuda al profesor.'));$('#restorefile').onchange=async e=>{alert('Restauración no disponible en la versión online.');return;if(!confirm('¿Sustituir todos los datos locales por la copia?'))return;try{let v=JSON.parse(await e.target.files[0].text());if(!v.users||!v.patients||!v.appointments)throw Error('Datos incompatibles');db=v;save('Importar copia','Restauración local');me=db.users.find(u=>u.id===me.id)||null;me?shell():login()}catch(err){alert('Copia no válida: '+err.message)}};bind('editcompany',()=>{alert('En la versión online, la configuración de empresa se modifica en los archivos del proyecto para que todos compartan los mismos valores.');return;let body='<div class="formgrid">'+Object.entries(c).map(([k,v],i)=>field('company'+i,k,v)).join('')+'</div>';modal('Editar empresa ficticia',body,()=>{Object.keys(c).forEach((k,i)=>c[k]=val('company'+i));save('Editar empresa','Configuración');settings()},true)})}
 function logs(){if(me.role!=='profesor')return home();content(header('Registro de operaciones','Historial de la simulación local')+listTable(db.logs,[['Fecha',x=>x.when],['Usuario',x=>uname(x.by)],['Acción',x=>x.what],['Detalle',x=>x.detail]],[]))}
 function download(name,text,mime='text/plain'){
  // Evitar navegaciones accidentales: forzar la descarga de un Blob local, sin cambiar la ruta ni la sesión.
