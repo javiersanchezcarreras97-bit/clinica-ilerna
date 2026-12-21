@@ -850,9 +850,22 @@ function evaluatePractice(studentId,index){
  }
  case 12:{
   const codeList=['P02','P04','P06'];
-  const hits=codeList.filter(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos')).length;
-  add('Informes de tratamiento en P02, P04 y P06',5,hits===3,detail(hits,3));
-  add('Informes guardados sin firma definitiva',2,codeList.every(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos'&&['Borrador','Pendiente de firma'].includes(d.status))),codeList.filter(code=>forPatient(documents,code).some(d=>d.type==='Informe de tratamientos'&&['Borrador','Pendiente de firma'].includes(d.status))).length+' informes en borrador');
+  const reportFor=code=>forPatient(documents,code).filter(d=>norm(d.type)==='INFORME DE TRATAMIENTOS');
+  const reports=codeList.map(code=>({code,items:reportFor(code)}));
+  // Cada informe se reconoce individualmente, aunque falten otros. Los informes firmados
+  // siguen contando como documentos creados, pero no como pendientes de firma.
+  for(const entry of reports){
+   const states=entry.items.map(d=>String(d.status||'Sin estado').trim());
+   add('Informe de tratamientos de '+entry.code+' guardado',1,entry.items.length>0,
+    entry.items.length?entry.items.length+' informe(s). Estado: '+states.join(', '):'No se ha encontrado un informe de tratamientos asociado a '+entry.code);
+  }
+  add('Conjunto completo de los tres informes',2,reports.every(r=>r.items.length>0),
+   reports.filter(r=>r.items.length>0).map(r=>r.code).join(', ')+' · '+detail(reports.filter(r=>r.items.length>0).length,3));
+  const pending=entry=>entry.items.some(d=>['BORRADOR','PENDIENTE DE FIRMA'].includes(norm(d.status)));
+  const pendingCount=reports.filter(pending).length;
+  add('Informes guardados en borrador o pendientes de firma',1,pendingCount>0,detail(pendingCount,3)+' informes sin firma definitiva');
+  add('Los tres informes están pendientes de firma definitiva',1,pendingCount===3,
+   codeList.map(code=>code+': '+(reportFor(code).map(d=>d.status||'Sin estado').join(', ')||'Sin informe')).join(' · '));
   review('Coherencia clínica del informe con citas y tratamientos',3,'El texto y la correspondencia con los tratamientos requieren revisión del profesor.');
   break;
  }
