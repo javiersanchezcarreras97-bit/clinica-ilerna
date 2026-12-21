@@ -760,7 +760,8 @@ function evaluatePractice(studentId,index){
  case 2:{
   const wanted=[['P14','T01'],['P05','T13'],['P07','T10'],['P02','T06'],['P06','T02']];
   const hits=wanted.filter(([code,t])=>forPatient(appointments,code).some(a=>a.tcode===t)).length;
-  add('Solicitudes de P14, P05, P07, P02 y P06 registradas con su tratamiento',5,hits===5,detail(hits,5));
+  for(const [code,t] of wanted)add('Solicitud de '+code+' con tratamiento '+t,1,forPatient(appointments,code).some(a=>a.tcode===t),
+   forPatient(appointments,code).filter(a=>a.tcode===t).length+' citas coincidentes');
   add('La urgencia P05 está registrada',2,forPatient(appointments,'P05').some(a=>a.tcode==='T13'),forPatient(appointments,'P05').filter(a=>a.tcode==='T13').length+' urgencias');
   review('Reasignación de hueco y secuencia de cambios',3,'Solo se conserva la cita actual; no se puede certificar la reasignación sin historial detallado.');
   break;
@@ -768,7 +769,9 @@ function evaluatePractice(studentId,index){
  case 3:{
   const expected=[['P08','T11'],['P05','T12'],['P04','T09']];
   const hits=expected.filter(([code,t])=>forPatient(invoices,code).some(v=>v.tcode===t)).length;
-  add('Facturas de P08, P05 y P04 con tratamientos solicitados',5,hits===3,detail(hits,3));
+  for(const [code,t] of expected)add('Factura de '+code+' con tratamiento '+t,1,forPatient(invoices,code).some(v=>v.tcode===t),
+   forPatient(invoices,code).filter(v=>v.tcode===t).length+' facturas coincidentes');
+  add('Conjunto de tres facturas solicitadas',2,hits===3,detail(hits,3));
   const relevant=expected.flatMap(([code,t])=>forPatient(invoices,code).filter(v=>v.tcode===t));
   add('Facturas con fecha, concepto, número e importe',2,relevant.length===3&&relevant.every(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)&&Number.isFinite(Number(v.total))),detail(relevant.filter(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)).length,3));
   review('Comprobar cálculos fiscales simulados y coherencia de las tarifas',3,'El importe puede depender del catálogo individual y descuentos pactados; hay que verificar el desglose.');
@@ -826,24 +829,51 @@ function evaluatePractice(studentId,index){
  case 10:{
   const types=['Anamnesis','Justificante de asistencia','Presupuesto aceptado','Derivación a especialista','Solicitud al laboratorio'];
   const hits=types.filter(type=>hasDocs(type)).length;
-  add('Cinco tipos de documentos obligatorios',5,hits===5,detail(hits,5));
+  for(const type of types)add('Documento: '+type,1,hasDocs(type),
+   documents.filter(d=>d.type===type).length+' documentos guardados');
   add('Los documentos están vinculados a pacientes',2,types.every(type=>documents.some(d=>d.type===type&&d.patient)),types.filter(type=>documents.some(d=>d.type===type&&d.patient)).length+' vinculados');
   review('Contenido, destinatario y adecuación de los documentos',3,'Se necesita valorar si el texto recoge correctamente el caso y las anotaciones.');
   break;
  }
  case 11:{
   const codesWanted=['P01','P04','P08'];
-  const hits=codesWanted.filter(code=>forPatient(histories,code).length>0).length;
-  add('Historia clínica en P01, P04 y P08',5,hits===3,detail(hits,3));
+  const hasHistory=code=>forPatient(histories,code).length>0;
+  const hits=codesWanted.filter(hasHistory).length;
   const fdiCode=value=>{const m=String(value||'').match(/(?:^|\D)([1-8][1-8])(?:\D|$)/);return m?m[1]:''};
+  // El alumnado puede anotar información clínica en la ficha del paciente o en documentos.
+  // Eso no acredita una historia clínica guardada, pero sí requiere revisión docente, no un falso cero.
+  const alternative=code=>{
+   const p=patient(code);
+   const fields=[p?.alerts,p?.notes];
+   const attached=forPatient(documents,code).filter(d=>/informe|anamnesis|derivaci[oó]n/i.test(String(d.type||'')));
+   return {note:fields.some(hasValue),documents:attached.length,
+    fdi:fields.some(v=>fdiCode(v))||attached.some(d=>fdiCode(d.tooth)||/\bFDI\s*[:\-]?\s*[1-8][1-8]\b/i.test(String(d.body||'')))};
+  };
+  const indirect=codesWanted.map(code=>({code,...alternative(code)}));
+  const alternativeCodes=indirect.filter(x=>x.note||x.documents).map(x=>x.code);
+  if(hits===3)add('Historia clínica en P01, P04 y P08',5,true,detail(hits,3));
+  else if(alternativeCodes.length>0){
+   review('Historias clínicas de P01, P04 y P08: evidencias en otros apartados',5,
+    detail(hits,3)+' historias guardadas en el módulo Historia clínica. Información adicional en fichas/documentos de: '+alternativeCodes.join(', ')+'. Revisar equivalencia docente sin dar por creada una historia que no existe.');
+  }else add('Historia clínica en P01, P04 y P08',5,false,detail(hits,3)+' en el módulo Historia clínica');
   const fdiHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>fdiCode(h.tooth))).length;
+  const indirectFdi=indirect.filter(x=>x.fdi).map(x=>x.code);
+  if(fdiHits===3)add('Piezas FDI registradas en P01, P04 y P08',1,true,detail(fdiHits,3));
+  else if(indirectFdi.length>0)review('Piezas FDI de P01, P04 y P08',1,
+   detail(fdiHits,3)+' en historias clínicas; números FDI encontrados en fichas/documentos de '+indirectFdi.join(', ')+'. Comprobar si corresponden a las notas solicitadas.');
+  else add('Piezas FDI registradas en P01, P04 y P08',1,false,detail(fdiHits,3));
   const initialNotes=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.reason)||hasValue(h.examination)||hasValue(h.history))).length;
+  if(initialNotes===3)add('Anotaciones clínicas iniciales registradas en P01, P04 y P08',0.5,true,detail(initialNotes,3));
+  else if(indirect.some(x=>x.note))review('Anotaciones clínicas iniciales de P01, P04 y P08',0.5,
+   detail(initialNotes,3)+' en historias; existen anotaciones en la ficha de '+indirect.filter(x=>x.note).map(x=>x.code).join(', ')+'. Revisar relevancia.');
+  else add('Anotaciones clínicas iniciales registradas en P01, P04 y P08',0.5,false,detail(initialNotes,3));
   const diagnosisHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.diagnosis))).length;
   const adviceHits=codesWanted.filter(code=>forPatient(histories,code).some(h=>hasValue(h.advice))).length;
-  add('Piezas FDI registradas en P01, P04 y P08',1,fdiHits===3,detail(fdiHits,3)+' fichas con número FDI');
-  add('Anotaciones clínicas iniciales registradas en P01, P04 y P08',0.5,initialNotes===3,detail(initialNotes,3)+' fichas con motivo, antecedentes o exploración');
-  add('Diagnóstico dictado e indicaciones para P01, P04 y P08',0.5,diagnosisHits===3&&adviceHits===3,
-   detail(diagnosisHits,3)+' diagnósticos; '+detail(adviceHits,3)+' indicaciones. Se comprueban estos campos, no solo el motivo de consulta.');
+  if(diagnosisHits===3&&adviceHits===3)add('Diagnóstico dictado e indicaciones para P01, P04 y P08',0.5,true,'3 diagnósticos y 3 indicaciones en historias clínicas');
+  else if(indirect.some(x=>x.note||x.documents))review('Diagnóstico dictado e indicaciones para P01, P04 y P08',0.5,
+   detail(diagnosisHits,3)+' diagnósticos; '+detail(adviceHits,3)+' indicaciones en el módulo Historia clínica. Existen fichas/documentos alternativos, pero su contenido exige revisión.');
+  else add('Diagnóstico dictado e indicaciones para P01, P04 y P08',0.5,false,
+   detail(diagnosisHits,3)+' diagnósticos; '+detail(adviceHits,3)+' indicaciones');
   add('Alerta clínica registrada para P09',1,hasValue(patient('P09')?.alerts),hasValue(patient('P09')?.alerts)?'Alerta presente':'No consta');
   review('Adecuación de las notas dictadas y criterio de transcripción',2,'La calidad y exactitud de la historia requieren revisión humana.');
   break;
