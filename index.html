@@ -508,7 +508,7 @@ function activities(){
  const users=me.role==='profesor'?allStudents:[me];
  const teacher=me.role==='profesor';
  const selector='<div class="toolbar">'+
-  (teacher?'<label>Vista</label><select id="actview"><option value="student">Por alumno</option><option value="activity">Por actividad (toda la clase)</option></select>':'')+
+  (teacher?'<label>Vista</label><select id="actview"><option value="activity" selected>Por actividad (toda la clase)</option><option value="student">Por alumno</option></select>':'')+
   '<label id="actstudentlabel">Alumno</label><select id="actuser">'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>'+
   (teacher?'<span id="actactivitylabel" style="display:none"><label>Actividad</label><select id="actindex">'+ACT.map((title,i)=>'<option value="'+i+'">'+(i+1)+'. '+esc(title)+'</option>').join('')+'</select></span>':'')+
   '</div>';
