@@ -1081,9 +1081,49 @@ function gradeForm(id,index,callback){
  const student=cloudProfiles.find(p=>p.username===id&&p.role==='alumno');
  if(!student){alert('No se encuentra el alumno seleccionado.');return}
  let x=db.grades.find(v=>v.user===id&&v.index===index);
- const body=`<div class="formgrid">${field('score','Nota de 0 a 10',x?.score??'','number','min="0" max="10" step="0.1"')}${sel('status','Estado',[['Pendiente','Pendiente'],['En curso','En curso'],['Entregada','Entregada'],['Corregida','Corregida']],x?.status||'Pendiente')}${ta('notes','Observaciones del profesor',x?.notes||'')}${sel('visibility','Visibilidad',[['draft','Borrador: solo profesor'],['published','Publicada: visible al alumno']],x?.published?'published':'draft')}</div><div class="notice">La nota y las observaciones solo serán visibles para el alumno cuando selecciones «Publicada» y guardes.</div>`;
- const dialog=modal('Evaluar '+ACT[index],body,()=>false);
+ const assessment=evaluatePractice(id,index);
+ const manual=assessment.requirements.filter(r=>r.state==='review');
+ const absent=assessment.requirements.filter(r=>r.state==='missing');
+ const checked=assessment.requirements.filter(r=>r.state==='ok');
+ const row=(r,i)=>'<div style="padding:10px 0;border-bottom:1px solid #e8eff2"><label for="manualPoint'+i+'">'+esc(r.label)+' · '+r.points+' puntos</label>'+
+  '<p class="muted" style="margin:3px 0 7px">'+esc(r.evidence||'Comprobar el resultado')+'</p>'+
+  '<input type="number" id="manualPoint'+i+'" data-manual="'+i+'" min="0" max="'+r.points+'" step="0.1" value="0" style="width:115px;display:inline-block"> <span class="muted">/ '+r.points+'</span></div>';
+ const body='<div class="notice"><b>'+esc(student.name)+' · Actividad '+(index+1)+'</b><p style="margin:4px 0">Puntos comprobados: <b>'+assessment.score+' / 10</b> · Puntos para revisión docente: <b>'+manual.reduce((a,r)=>a+r.points,0)+'</b>. La propuesta no es una nota oficial.</p></div>'+
+  '<h3>1. Criterios que tienes que revisar y puntuar</h3>'+
+  (manual.length?manual.map(row).join(''):'<p class="muted">No hay criterios manuales.</p>')+
+  (absent.length?'<details style="margin:12px 0"><summary><b>'+absent.length+' requisitos no detectados · revisar posibles falsos negativos</b></summary>'+
+    absent.map(r=>'<p><b>'+esc(r.label)+'</b> ('+r.points+' puntos). '+esc(r.evidence)+'</p>').join('')+'</details>':'')+
+  '<h3>2. Evidencias reales para corregir</h3><p class="muted">Se muestran directamente las citas, documentos y otros datos relacionados con esta actividad. Puedes contrastar lo solicitado con lo guardado.</p>'+
+  gradingEvidence(id,index)+
+  '<details style="margin:12px 0"><summary>Ver '+checked.length+' criterios detectados automáticamente</summary>'+
+  checked.map(r=>'<p><b>'+esc(r.label)+'</b> · '+r.points+' puntos · '+esc(r.evidence)+'</p>').join('')+'</details>'+
+  '<h3>3. Nota y publicación</h3><div class="formgrid">'+
+  field('score','Nota final (0–10)',x?.score??assessment.score,'number','min="0" max="10" step="0.1"')+
+  sel('status','Estado',[['Pendiente','Pendiente'],['En curso','En curso'],['Entregada','Entregada'],['Corregida','Corregida']],x?.status||'Corregida')+
+  ta('notes','Observaciones del profesor',x?.notes||'')+
+  sel('visibility','Visibilidad',[['draft','Borrador: solo profesor'],['published','Publicada: visible al alumno']],x?.published?'published':'draft')+
+  '</div><p class="muted" id="manualTotalHint">La nota sugerida sumará la parte automática y los puntos manuales que asignes. Puedes ajustar la nota final cuando existan evidencias no reconocidas.</p>'+
+  '<div class="notice">Puedes guardar como borrador y, más adelante, publicar todas las notas corregidas desde el botón superior.</div>';
+ const dialog=modal('Calificar · '+student.name+' · '+ACT[index],body,()=>false,true,'Guardar calificación');
  const form=dialog.querySelector('#modform');
+ const scoreInput=dialog.querySelector('#f_score');
+ // Las notas existentes se preservan hasta que el profesor las cambie.
+ let keepExisting=x?.score!=null;
+ function recalcSuggested(){
+  let total=assessment.score;
+  for(const input of dialog.querySelectorAll('[data-manual]')){
+   const bound=manual[Number(input.dataset.manual)].points;
+   const value=Number(input.value);
+   if(!Number.isFinite(value)||value<0||value>bound){input.setCustomValidity('Debe estar entre 0 y '+bound);return}
+   input.setCustomValidity('');total+=value;
+  }
+  total=Math.round(Math.min(10,total)*10)/10;
+  if(!keepExisting)scoreInput.value=String(total);
+  dialog.querySelector('#manualTotalHint').textContent='Propuesta con criterios revisados: '+total+' / 10. '+(keepExisting?'Se mantiene la nota anterior hasta que la modifiques.':'Puedes modificar esta nota si encuentras un falso negativo.');
+ }
+ dialog.querySelectorAll('[data-manual]').forEach(input=>input.addEventListener('input',recalcSuggested));
+ scoreInput.addEventListener('input',()=>{keepExisting=true});
+ recalcSuggested();
  form.onsubmit=async e=>{
    e.preventDefault();
    const n=val('score').trim(),numScore=n===''?null:Number(n);
