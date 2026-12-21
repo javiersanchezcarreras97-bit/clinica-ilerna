@@ -861,10 +861,17 @@ function evaluatePractice(studentId,index){
   }
   add('Conjunto completo de los tres informes',2,reports.every(r=>r.items.length>0),
    reports.filter(r=>r.items.length>0).map(r=>r.code).join(', ')+' · '+detail(reports.filter(r=>r.items.length>0).length,3));
-  const pending=entry=>entry.items.some(d=>['BORRADOR','PENDIENTE DE FIRMA'].includes(norm(d.status)));
-  const pendingCount=reports.filter(pending).length;
-  add('Informes guardados en borrador o pendientes de firma',1,pendingCount>0,detail(pendingCount,3)+' informes sin firma definitiva');
-  add('Los tres informes están pendientes de firma definitiva',1,pendingCount===3,
+  const pending=d=>['BORRADOR','PENDIENTE DE FIRMA'].includes(norm(d.status));
+  const allReports=documents.filter(d=>norm(d.type)==='INFORME DE TRATAMIENTOS');
+  const anyDrafts=allReports.filter(pending);
+  const draftEvidence=anyDrafts.map(d=>{
+   const linked=patients.find(p=>p.id===d.patient);
+   return (pCode(linked||{})||'Paciente sin código')+' ('+String(d.status||'').trim()+')';
+  });
+  const pendingTargetCount=reports.filter(r=>r.items.some(pending)).length;
+  add('Al menos dos informes en borrador o pendientes de firma, de cualquier paciente',1,anyDrafts.length>=2,
+   anyDrafts.length+' informes detectados: '+(draftEvidence.join('; ')||'ninguno'));
+  add('Los informes solicitados de P02, P04 y P06 están pendientes de firma',1,pendingTargetCount===3,
    codeList.map(code=>code+': '+(reportFor(code).map(d=>d.status||'Sin estado').join(', ')||'Sin informe')).join(' · '));
   review('Coherencia clínica del informe con citas y tratamientos',3,'El texto y la correspondencia con los tratamientos requieren revisión del profesor.');
   break;
