@@ -711,7 +711,7 @@ function evaluatePractice(studentId,index){
  const canonicalPatientCode=value=>{const m=norm(value).match(/^P\s*0*(\d{1,4})$/);return m?'P'+String(Number(m[1])).padStart(2,'0'):''};
  const pCode=x=>canonicalPatientCode(x.code)||canonicalPatientCode(norm(x.notes).match(/\bP\s*0*\d{1,4}\b/)?.[0]||'');
  const patient=code=>patients.find(p=>pCode(p)===canonicalPatientCode(code));
- const forPatient=(collection,code)=>collection.filter(x=>x.patient===patient(code)?.id);
+ const forPatient=(collection,code)=>{const p=patient(code);return p?collection.filter(x=>x.patient===p.id):[]};
  const hasValue=x=>String(x??'').trim().length>0;
  const detail=(count,goal)=>count+' de '+goal+' registros comprobados';
  const requirements=[];
@@ -748,7 +748,11 @@ function evaluatePractice(studentId,index){
    add('P05 con cita el miércoles',2,forPatient(appointments,'P05').some(a=>a.date===plus(user.start,2)&&a.status!=='Anulada'),
     'Miércoles: '+fmt(plus(user.start,2)));
   }
-  review('Verificar orden real de operaciones, iniciales y distribución de profesionales',2,'La ficha y el estado actual no prueban por sí solos cuándo se anuló o reprogramó.');
+  const mondaySix=monday.filter(a=>a.status!=='Anulada');
+  const assigned=mondaySix.filter(a=>hasValue(a.prof)&&hasValue(a.time));
+  add('Profesionales y horas identificados en seis citas del lunes',1,assigned.length>=6,assigned.length+' citas con profesional y hora');
+  review('Comprobar el orden real de anulación y traslado',1,'Las dos citas ya están comprobadas automáticamente. El historial antiguo no vincula todas las modificaciones a un paciente.');
+
   break;
  }
  case 1:{
@@ -776,7 +780,10 @@ function evaluatePractice(studentId,index){
   add('Conjunto de tres facturas solicitadas',2,hits===3,detail(hits,3));
   const relevant=expected.flatMap(([code,t])=>forPatient(invoices,code).filter(v=>v.tcode===t));
   add('Facturas con fecha, concepto, número e importe',2,relevant.length===3&&relevant.every(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)&&Number.isFinite(Number(v.total))),detail(relevant.filter(v=>hasValue(v.date)&&hasValue(v.concept)&&hasValue(v.number)).length,3));
-  review('Comprobar cálculos fiscales simulados y coherencia de las tarifas',3,'El importe puede depender del catálogo individual y descuentos pactados; hay que verificar el desglose.');
+  const sumsCorrect=relevant.filter(v=>Number.isFinite(Number(v.base))&&Number.isFinite(Number(v.vat))&&Number.isFinite(Number(v.total))&&Math.abs(num(v.base)+num(v.vat)-num(v.total))<=0.02).length;
+  add('Base imponible más IVA igual al total de las tres facturas',2,sumsCorrect===3,sumsCorrect+' de 3 sumas verificadas');
+  review('Coherencia de conceptos, tratamientos y tarifas simuladas',1,'La suma está comprobada, pero revisar que los conceptos e importes corresponden al tratamiento facturado.');
+
   break;
  }
  case 4:{
@@ -792,7 +799,13 @@ function evaluatePractice(studentId,index){
   add('Al menos tres cobros registrados',3,payments.length>=3,payments.length+' cobros');
   add('Constan distintas formas de pago',2,new Set(payments.map(p=>p.method).filter(Boolean)).size>=2,new Set(payments.map(p=>p.method).filter(Boolean)).size+' métodos');
   add('Cobro en efectivo con importe entregado',2,payments.some(p=>p.method==='Efectivo'&&num(p.received)>0),'Efectivos con entrega: '+payments.filter(p=>p.method==='Efectivo'&&num(p.received)>0).length);
-  review('Cálculo del cambio y explicación del impago en observaciones',3,'El ejercicio requiere interpretar el cambio, incidencias y cierre, además del registro.');
+  const cash=payments.filter(p=>norm(p.method)==='EFECTIVO');
+  const changeRecords=cash.filter(p=>num(p.received)>num(p.amount)&&num(p.received)>0||/cambio|devuelt|entregad/i.test(String(p.notes||'')));
+  const unpaid=payments.filter(p=>/pendiente de cobro|impag|sin pagar|deuda/i.test(String(p.notes||'')));
+  add('Cambio de efectivo registrado o descrito',1,changeRecords.length>0,changeRecords.length+' cobros con anotación o importe entregado');
+  add('Impago o cobro pendiente anotado',1,unpaid.length>0,unpaid.length+' anotaciones');
+  review('Exactitud del cambio y coherencia del cierre de caja',1,'Verificar cálculo y concordancia con movimientos.');
+
   break;
  }
  case 6:{
@@ -936,7 +949,11 @@ function evaluatePractice(studentId,index){
   add('Dos condiciones de conservación registradas',2,savedConditions.length>=2,detail(Math.min(savedConditions.length,2),2)+' productos con condiciones · '+savedConditions.map(p=>p.name).join(', '));
   add('Control de temperatura registrado',2,temperatures.length>0,temperatures.length+' mediciones');
   add('Incidencias o cuarentenas registradas',1,movements.some(m=>m.kind==='cuarentena')||temperatures.some(t=>hasValue(t.notes)),movements.filter(m=>m.kind==='cuarentena').length+' cuarentenas · '+temperatures.filter(t=>hasValue(t.notes)).length+' incidencias de temperatura');
-  review('Conservación y corrección de los productos iniciales y respuesta ante desviaciones',3,'Comprobar si se actualizaron las condiciones de los 13 productos iniciales ('+initialConditions.length+' con condiciones registradas), la adecuación de las temperaturas y las medidas adoptadas. Una anotación genérica no demuestra una conservación correcta.');
+  const outOfRange=temperatures.filter(t=>Number.isFinite(Number(t.celsius))&&(num(t.celsius)<2||num(t.celsius)>8));
+  const documentedResponse=outOfRange.length>0&&(outOfRange.some(t=>/incidencia|revis|avis|comunic|cuarentena|fuera de rango/i.test(String(t.notes||'')))||movements.some(m=>m.kind==='cuarentena'));
+  add('Desviación de temperatura identificada y documentada',1,documentedResponse,outOfRange.length+' lecturas fuera de 2–8 °C; '+(documentedResponse?'consta actuación':'sin actuación documentada'));
+  review('Calidad de las condiciones de conservación y medidas adoptadas',2,'Verificar condiciones de los 13 productos iniciales ('+initialConditions.length+' registradas) y la pertinencia clínica de las medidas.');
+
   break;
  }
  case 15:{
@@ -944,7 +961,10 @@ function evaluatePractice(studentId,index){
   add('Salidas de productos registradas',2,movements.some(m=>m.kind==='salida'),movements.filter(m=>m.kind==='salida').length+' salidas');
   add('Se anotan lotes y caducidades',2,movements.some(m=>hasValue(m.lot)&&hasValue(m.expiry)),movements.filter(m=>hasValue(m.lot)&&hasValue(m.expiry)).length+' movimientos con lote y caducidad');
   add('Se especifican ubicaciones e incidencias',1,movements.some(m=>hasValue(m.location))&&movements.some(m=>m.kind==='cuarentena'||hasValue(m.notes)),'Ubicaciones: '+movements.filter(m=>hasValue(m.location)).length);
-  review('Comprobación real de FEFO y exactitud del stock final',3,'El orden de consumo FEFO y el saldo correcto requieren comprobar la secuencia de movimientos.');
+  const completeMovements=movements.filter(m=>hasValue(m.lot)&&hasValue(m.expiry)&&hasValue(m.location));
+  add('Movimientos trazables con lote, caducidad y ubicación',1,completeMovements.length>0,completeMovements.length+' movimientos con trazabilidad completa');
+  review('Orden de salida FEFO y exactitud del stock',2,'La existencia de lotes y caducidades no demuestra por sí sola el orden de consumo. Contrastar fechas y existencias.');
+
   break;
  }
  }
