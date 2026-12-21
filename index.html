@@ -644,13 +644,28 @@ function crossedGradeState(grade,assessment){
  if(assessment.notFound>0)return {kind:'missing',score:assessment.score,label:'Provisional',description:assessment.notFound+' requisito(s) no detectado(s); '+assessment.reviewCount+' revisión(es) manual(es)'};
  return {kind:'review',score:assessment.score,label:'Provisional',description:assessment.reviewCount>0?assessment.reviewCount+' requisito(s) de revisión docente; no hay requisitos automáticos pendientes':'Todos los requisitos automáticos detectados; pendiente de guardar la calificación'};
 }
+/** Los perfiles guardan el nombre completo, no un campo separado de apellidos.
+ * Conserva los nombres de pila compuestos y ordena por el resto del nombre. */
+function studentSurnameKey(fullName){
+ const parts=String(fullName??'').trim().split(/\s+/).filter(Boolean);
+ const normal=parts.map(v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase());
+ const compounds=['MARIA DEL CARMEN','MARIA DE LOS ANGELES','MARIA DE LAS MERCEDES','MARIA DE LA PAZ','MARIA JOSE','JOSE MARIA','MARIA ISABEL','MARIA TERESA','ANA MARIA','JUAN CARLOS','JUAN JOSE','JOSE ANTONIO','FRANCISCO JAVIER','MIGUEL ANGEL'];
+ const match=compounds.find(v=>normal.slice(0,v.split(' ').length).join(' ')===v&&parts.length>v.split(' ').length);
+ const cut=match?match.split(' ').length:1;
+ return {surname:parts.slice(cut).join(' ')||parts.join(' '),given:parts.slice(0,cut).join(' ')};
+}
+function compareStudentsBySurname(a,b){
+ const x=studentSurnameKey(a.name),y=studentSurnameKey(b.name);
+ const cmp=new Intl.Collator('es',{sensitivity:'base'});
+ return cmp.compare(x.surname,y.surname)||cmp.compare(x.given,y.given)||cmp.compare(String(a.id??''),String(b.id??''));
+}
 function crossedGradeMarkup(students){
  if(me?.role!=='profesor')return '';
  if(!gradesFeatureReady)return '<div class="notice">No se han podido cargar las calificaciones guardadas. Actualiza la nube antes de consultar la tabla.</div>';
  const formatScore=n=>n==null?'—':Number(n).toLocaleString('es-ES',{maximumFractionDigits:2});
  const gradeMap=new Map(db.grades.map(g=>[g.user+'|'+g.index,g]));
  const counts={saved:0,review:0,missing:0,unknown:0};
- const ordered=[...students].sort((a,b)=>a.name.localeCompare(b.name,'es'));
+ const ordered=[...students].sort(compareStudentsBySurname);
  const rows=ordered.map(u=>{
   const cells=ACT.map((title,index)=>{
    const grade=gradeMap.get(u.id+'|'+index);
