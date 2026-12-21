@@ -1,5 +1,26 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Clínica ILERNA · Simulador educativo</title><style>:root{--accent:#43b4cb;--ink:#172b3b;--muted:#6d8491;--bg:#f4f8fa;--line:#dce7ea;--bad:#b93d4c;--good:#21866d}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}button,input,textarea,select{font:inherit}button{background:#087e9a;color:#fff;border:0;border-radius:9px;padding:9px 13px;cursor:pointer}button:hover{filter:brightness(.93)}button.alt{background:#e8f2f5;color:#16465a}button.warn{background:#a63444}button.small{font-size:12px;padding:5px 8px}button:disabled{opacity:.5;cursor:default}input,select,textarea{background:white;border:1px solid #cbd9df;border-radius:8px;padding:9px 10px;width:100%;min-width:0;color:#142d3c}textarea{min-height:75px}label{display:block;color:#567080;font-weight:650;font-size:12px;margin-bottom:4px}h1{font-size:27px;margin:0 0 4px}h2{font-size:19px;margin:0 0 12px}h3{font-size:16px;margin:12px 0 7px}.muted{color:var(--muted)}.shell{min-height:100vh;display:grid;grid-template-columns:235px minmax(0,1fr)}aside{background:#123548;color:#dcecf2;padding:20px 11px;display:flex;flex-direction:column;gap:3px}aside .brand{padding:10px 12px 24px;color:#fff;font-size:21px;font-weight:800;display:flex;align-items:center;gap:9px}aside .brand img{width:32px;height:32px;object-fit:contain;background:white;border-radius:6px;padding:3px}aside button{background:transparent;color:#d4e4eb;text-align:left;width:100%;padding:10px 12px}aside button.active,aside button:hover{background:#25566c}aside .foot{margin-top:auto;font-size:11px;padding:12px;color:#a6c2d0}main{min-width:0;padding:24px 30px 60px;max-width:1800px;width:100%;margin:auto}.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:22px;border-bottom:1px solid var(--line);padding-bottom:15px}.topbar img{height:36px;width:auto;max-width:150px;object-fit:contain}.topbar .tag,.tag{font-size:11px;border:1px solid #b5dce5;color:#286c80;background:#effbff;padding:4px 8px;border-radius:20px}.page-head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:20px;flex-wrap:wrap}.page-head p{margin:0;color:var(--muted)}.card{background:white;border:1px solid var(--line);border-radius:14px;padding:17px 19px;margin-bottom:15px;box-shadow:0 2px 6px #19324408}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{font-size:29px;font-weight:760;color:#126883}.metric-card small{color:var(--muted)}.toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select{width:auto;min-width:155px}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;background:#edf5f8;color:#496b7c;font-size:12px}td,th{padding:10px;border-bottom:1px solid #e8eff2;vertical-align:top}tr:hover td{background:#f9fcfd}.action{color:#057796;cursor:pointer;text-decoration:underline;text-underline-offset:2px}.pill{border-radius:20px;background:#e9f4f8;padding:3px 8px;font-size:11px;color:#326273;white-space:nowrap}.pill.ok{background:#e3f5ef;color:#187d5d}.pill.bad{background:#fff1f0;color:#a9414a}.notice{padding:11px 13px;border-radius:10px;background:#edf8fb;color:#235c6c;margin:12px 0;font-size:13px}.error{background:#fff0f1;color:#9e3945}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.formgrid .full{grid-column:1/-1}.modalback{position:fixed;inset:0;background:#091b2caa;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:30px 12px;z-index:20}.modal{width:780px;max-width:100%;padding:23px;background:#fff;border-radius:16px;box-shadow:0 20px 60px #102e3980}.modal.wide{width:1020px}.modalhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px}.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:18px}.weekdays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.day{background:#fff;border:1px solid var(--line);border-radius:11px;min-height:400px;padding:9px}.day h3{margin:0 0 8px;border-bottom:1px solid var(--line);padding-bottom:8px}.slot{background:#e5f5f9;border-left:4px solid #37b4c9;border-radius:7px;padding:7px;margin:6px 0;cursor:pointer;font-size:12px}.slot.annulée{background:#fff0ef;border-left-color:#c25e63}.slot.done{background:#e9f7ee;border-left-color:#26916f}.slot small{display:block;color:#496d7c}.slot:hover{filter:brightness(.95)}.day-empty{padding:26px 8px;color:#92a4ad;font-size:12px;text-align:center}.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}.tabs button{background:#eaf3f6;color:#35616f}.tabs button.active{background:#0b7894;color:white}.printdoc{border:1px solid #dce5e9;padding:27px;background:white;color:#1b2630}.printdoc .dochead{display:flex;justify-content:space-between;align-items:center;gap:20px;border-bottom:2px solid #42b6cd;padding-bottom:15px;margin-bottom:15px}.printdoc img{max-width:175px;max-height:70px;object-fit:contain}.docstamp{font-size:11px;color:#a44752;font-weight:700;letter-spacing:.04em;border:1px dashed #bf7075;padding:7px;margin:12px 0}.login-page{min-height:100vh;display:grid;place-items:center;padding:20px}.login-card{width:440px;max-width:100%;background:#fff;border:1px solid var(--line);border-radius:17px;padding:36px;box-shadow:0 20px 70px #1c41591a}.login-card img{display:block;width:195px;max-width:100%;margin:0 auto 15px}.login-card h1{text-align:center}.login-card p{text-align:center;color:var(--muted)}.login-card .field{margin:12px 0}.login-card button{width:100%}.footnote{font-size:11px;color:var(--muted);margin:14px 0 0}code{font-size:12px;background:#edf3f5;padding:2px 5px;border-radius:4px}.table-button{margin:2px}.agenda-title{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}.columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.box{padding:12px;background:#f6fafb;border-radius:9px}.right{text-align:right}.brand-on-doc{display:flex;align-items:center;gap:12px}@media(max-width:900px){.shell{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap;gap:2px}aside button{width:auto;padding:7px;font-size:12px}aside .brand{padding:4px 9px;margin-right:10px}aside .foot{display:none}main{padding:15px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weekdays{overflow-x:auto;display:flex}.day{min-width:185px;flex:1}.formgrid{grid-template-columns:1fr}}@media print{aside,.topbar,.page-head,.toolbar,.actions,.tabs,.no-print{display:none!important}body{background:white}main{padding:0}.shell{display:block}.modalback{position:static;background:white;padding:0;display:block}.modal{box-shadow:none;width:100%;padding:0}.printdoc{border:0}.card{border:0;box-shadow:none}#content>*:not(.printdoc){display:none!important}}
 
+
+/* Tabla cruzada de calificaciones */
+.cross-grade-wrap{overflow:auto;max-height:70vh;margin-top:12px;border:1px solid #d5e4ec;border-radius:12px;background:#fff;isolation:isolate}
+.cross-grade-table{border-collapse:separate;border-spacing:0;min-width:1510px;width:100%;font-size:13px}
+.cross-grade-table th,.cross-grade-table td{border-bottom:1px solid #e4ecf1;border-right:1px solid #e4ecf1;padding:5px 6px;text-align:center;white-space:nowrap}
+.cross-grade-table thead th{position:sticky;top:0;z-index:2;background:#123548;color:#fff;padding:9px 5px}
+.cross-grade-table .cross-name{position:sticky;left:0;z-index:1;background:#fff;text-align:left;min-width:225px;padding-left:12px}
+.cross-grade-table thead .cross-name{z-index:3;background:#123548}
+.cross-grade-table thead small{display:block;color:#d4e4eb;font-weight:600}
+.cross-grade-cell{width:100%;min-width:73px;min-height:36px;font-weight:750;border:1px solid transparent;border-radius:6px;line-height:1.15;padding:6px;white-space:nowrap}
+.cross-grade-cell:hover{filter:brightness(.96);outline:2px solid #087e9a;outline-offset:1px}
+.cross-grade-cell:focus-visible{outline:2px solid #087e9a;outline-offset:2px}
+.cross-grade-cell small{display:block;font-size:10px;font-weight:500;line-height:1.2}
+.cross-grade-saved{background:#d7efdf;color:#14633a;border-color:#9dd6ac}
+.cross-grade-review{background:#fff0a3;color:#705300;border-color:#e4cc67}
+.cross-grade-missing{background:#fad3d1;color:#8b1b1b;border-color:#efaaa6}
+.cross-grade-unknown{background:#e5e7eb;color:#49505c;border-color:#cbd5e1}
+.cross-grade-legend{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.cross-grade-legend span{border:1px solid;border-radius:6px;padding:5px 9px;font-size:12px;font-weight:650}
+@media(max-width:680px){.cross-grade-wrap{max-height:65vh}.cross-grade-table .cross-name{min-width:160px;max-width:180px;white-space:normal}.cross-grade-table{min-width:1500px}.cross-grade-cell{min-width:70px}}
+
 /* Agenda clínica v2.2 */
 .cal-days{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:7px;margin:12px 0}.cal-days button{padding:10px 4px;display:flex;flex-direction:column;align-items:center;font-weight:650}.cal-days button small{font-weight:400;opacity:.8}.cal-days button.chosen{background:#087e9a;color:#fff}.cal-legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0 15px;font-size:12px;color:#287a95}.cal-legend .good{color:#188a68}.cal-legend .bad{color:#b24a55}.cal-wrap{overflow:auto;max-height:760px;border:1px solid #d5e4ec;border-radius:12px;background:white}.cal-table{display:grid;grid-template-columns:62px repeat(3,minmax(190px,1fr));min-width:715px}.cal-header{height:66px;background:#eff8fb;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px;border-right:1px solid #d7e5eb;border-bottom:1px solid #d7e5eb}.cal-header b{font-size:13px}.cal-header small{font-size:11px;color:#607b8b}.cal-times{position:relative;background:#f8fbfc;border-right:1px solid #d7e5eb}.cal-times span{position:absolute;left:8px;font-size:11px;color:#657b87;transform:translateY(-7px)}.cal-track{position:relative;cursor:crosshair;border-right:1px solid #dce8ed;background:repeating-linear-gradient(to bottom,#ffffff 0px,#ffffff 69.8px,#e6eef1 70px,#e6eef1 70.8px)}.cal-track:hover{background-color:#f8fcff}.cal-event{position:absolute;left:4px;right:4px;width:calc(100% - 8px);padding:3px 7px;border-radius:7px;border:1px solid #8ccfdf;border-left:4px solid #2586a8;background:#dff4fa;color:#15445a;z-index:2;display:flex;flex-direction:column;text-align:left;overflow:hidden;font-size:11px;line-height:1.27;box-shadow:0 2px 6px #082a3c15;cursor:pointer}.cal-event:hover{z-index:4;filter:brightness(.96);box-shadow:0 3px 10px #123c5570}.cal-event b{font-size:11px}.cal-event small{font-size:10px}.cal-event.complete{background:#e2f5eb;border-color:#94d6b7;border-left-color:#248967;color:#16543d}.cal-event.missed{background:#fff0eb;border-color:#f1c0b9;border-left-color:#b44e4b;color:#7a3434}.cal-event.conflict{border-style:dashed;border-color:#c03b4a}.cal-cancelled{margin-top:12px;padding:8px;background:#fff8f8;border-radius:8px}.temp-row{display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid #e8eff2;padding:5px 0}.cal-track:after{content:'';pointer-events:none}@media(max-width:850px){.cal-days{overflow:auto;display:flex}.cal-days button{min-width:125px}}
 /* Optimización para pantallas táctiles y pequeñas */
@@ -503,13 +524,15 @@ const TASKS=[
 ];
 function evidence(u,i){const x=a=>a.filter(v=>v.owner===u);const a=x(db.appointments),p=x(db.patients),b=x(db.budgets),f=x(db.invoices),pay=x(db.payments),h=x(db.histories),d=x(db.documents),mov=x(db.movements);let vals=[`${p.length} pacientes · ${a.length} citas`,`${a.length} citas · ${a.filter(v=>v.status==='Realizada').length} realizadas`,`${a.length} citas · ${a.filter(v=>v.status==='Anulada').length} anuladas`,`${f.length} facturas`,`${b.length} presupuestos`,`${pay.length} cobros`,`${p.length} fichas · ${p.filter(v=>v.alerts).length} alertas`,`${p.length} pacientes · ${a.length} citas · ${pay.length} cobros`,`${p.filter(v=>v.active===false).length} inactivos`,`${db.backupLogs.filter(v=>v.user===u).length} exportaciones`,`${d.length} documentos`,`${h.length} anotaciones clínicas`,`${d.filter(v=>v.type==='Informe de tratamientos').length} informes`,`${d.filter(v=>/consentimiento/i.test(v.type)).length} consentimientos`,`${x(db.products).length} productos · ${db.temperatures.filter(v=>v.owner===u).length} temperaturas`,`${mov.length} movimientos de almacén`];return vals[i]}
 
+let activityViewMode="activity";
 function activities(){
  const allStudents=db.users.filter(u=>u.role==='alumno');
  const users=me.role==='profesor'?allStudents:[me];
  const teacher=me.role==='profesor';
  const selector='<div class="toolbar">'+
-  (teacher?'<label>Vista</label><select id="actview"><option value="activity" selected>Por actividad (toda la clase)</option><option value="student">Por alumno</option></select>':'')+
+  (teacher?'<label>Vista</label><select id="actview"><option value="activity">Por actividad (toda la clase)</option><option value="student">Por alumno</option><option value="matrix">Tabla cruzada</option></select>':'')+
   '<label id="actstudentlabel">Alumno</label><select id="actuser">'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join('')+'</select>'+
+  (teacher?'<button type="button" class="alt" id="crossedGrades">Ver tabla cruzada</button>':'')+
   (teacher?'<span id="actactivitylabel" style="display:none"><label>Actividad</label><select id="actindex">'+ACT.map((title,i)=>'<option value="'+i+'">'+(i+1)+'. '+esc(title)+'</option>').join('')+'</select></span>':'')+
   '</div>';
  content(header('Actividades y evaluación',teacher?'Revisión docente de requisitos, evidencias y calificaciones':'Mi progreso · Requisitos comprobados y tareas pendientes de cada actividad')+
@@ -524,6 +547,8 @@ function activities(){
    '<p class="muted">Selecciona una actividad para ver el enunciado y descargar el PDF de evidencias.</p>')+
   '</div>');
  if(teacher){
+  document.querySelector('#actview').value=activityViewMode;
+  bind('crossedGrades',()=>{const control=document.querySelector('#actview');control.value=control.value==='matrix'?'activity':'matrix';draw()});
   bind('publishAllGrades',publishAllCorrectedGrades);
   bind('autoBatch',practiceAutoBatch);
   bind('exportGradesPdf',()=>exportGradesPDF(false));
@@ -552,11 +577,17 @@ function activities(){
  }
  function draw(){
   const view=teacher?document.querySelector('#actview').value:'student';
+  if(teacher){activityViewMode=view;document.querySelector('#crossedGrades').textContent=view==='matrix'?'Volver a vista por actividad':'Ver tabla cruzada';document.querySelector('#exportGradesPdf').hidden=view==='matrix'}
   const studentControl=document.querySelector('#actuser');
   studentControl.style.display=view==='student'?'':'none';
   document.querySelector('#actstudentlabel').style.display=view==='student'?'':'none';
   if(teacher)document.querySelector('#actactivitylabel').style.display=view==='activity'?'':'none';
   let html='';
+  if(teacher&&view==='matrix'){
+   const target=document.querySelector('#actrows');target.innerHTML=crossedGradeMarkup(allStudents);
+   target.querySelectorAll('[data-cross-grade]').forEach(x=>x.onclick=()=>gradeForm(x.dataset.student,Number(x.dataset.crossGrade),draw));
+   return;
+  }
   if(view==='activity'){
    const index=Number(document.querySelector('#actindex').value);
    html='<h3>Actividad '+(index+1)+' · '+esc(ACT[index])+'</h3>'+
@@ -601,6 +632,46 @@ function activities(){
  }
  if(teacher){document.querySelector('#actview').onchange=draw;document.querySelector('#actindex').onchange=draw}
  document.querySelector('#actuser').onchange=draw;window.__ilernaRefreshGradeList=draw;draw();
+}
+
+
+/** Una nota numérica guardada en activity_grades prevalece sobre la propuesta automática.
+ * El estado administrativo y la visibilidad no alteran el color de la nota guardada. */
+function crossedGradeState(grade,assessment){
+ const saved=grade&&!grade.legacy&&grade.score!=null&&grade.score!==''&&Number.isFinite(Number(grade.score))&&Number(grade.score)>=0&&Number(grade.score)<=10;
+ if(saved)return {kind:'saved',score:Number(grade.score),label:'Guardada',description:'Calificación docente guardada'+(grade.published?' y publicada':' como borrador')};
+ if(!assessment||!Number.isFinite(assessment.score))return {kind:'unknown',score:null,label:'Sin comprobar',description:'No se ha podido calcular la puntuación'};
+ if(assessment.notFound>0)return {kind:'missing',score:assessment.score,label:'Provisional',description:assessment.notFound+' requisito(s) no detectado(s); '+assessment.reviewCount+' revisión(es) manual(es)'};
+ return {kind:'review',score:assessment.score,label:'Provisional',description:assessment.reviewCount>0?assessment.reviewCount+' requisito(s) de revisión docente; no hay requisitos automáticos pendientes':'Todos los requisitos automáticos detectados; pendiente de guardar la calificación'};
+}
+function crossedGradeMarkup(students){
+ if(me?.role!=='profesor')return '';
+ if(!gradesFeatureReady)return '<div class="notice">No se han podido cargar las calificaciones guardadas. Actualiza la nube antes de consultar la tabla.</div>';
+ const formatScore=n=>n==null?'—':Number(n).toLocaleString('es-ES',{maximumFractionDigits:2});
+ const gradeMap=new Map(db.grades.map(g=>[g.user+'|'+g.index,g]));
+ const counts={saved:0,review:0,missing:0,unknown:0};
+ const ordered=[...students].sort((a,b)=>a.name.localeCompare(b.name,'es'));
+ const rows=ordered.map(u=>{
+  const cells=ACT.map((title,index)=>{
+   const grade=gradeMap.get(u.id+'|'+index);
+   let assessment=null;
+   let state=crossedGradeState(grade,null);
+   if(state.kind!=='saved'){try{assessment=evaluatePractice(u.id,index)}catch(e){console.warn('No se pudo evaluar actividad '+(index+1),e)}state=crossedGradeState(grade,assessment)}
+   counts[state.kind]++;
+   const description=u.name+' · Actividad '+(index+1)+' · '+RA[index]+' · '+formatScore(state.score)+' / 10 · '+state.description+'. Pulsa para calificar.';
+   return '<td><button type="button" class="cross-grade-cell cross-grade-'+state.kind+'" data-student="'+esc(u.id)+'" data-cross-grade="'+index+'" title="'+esc(description)+'" aria-label="'+esc(description)+'">'+formatScore(state.score)+'<small>'+esc(state.label)+'</small></button></td>';
+  }).join('');
+  return '<tr><th scope="row" class="cross-name">'+esc(u.name)+'<br><small class="muted">'+esc(u.login)+'</small></th>'+cells+'</tr>';
+ }).join('');
+ return '<h3>Tabla cruzada de calificaciones</h3><div class="cross-grade-legend" aria-label="Estados">'+
+  '<span class="cross-grade-saved">Verde · Nota guardada: '+counts.saved+'</span>'+
+  '<span class="cross-grade-review">Amarillo · Revisar docente: '+counts.review+'</span>'+
+  '<span class="cross-grade-missing">Rojo · Requisitos no detectados: '+counts.missing+'</span>'+
+  (counts.unknown?'<span class="cross-grade-unknown">Sin comprobar: '+counts.unknown+'</span>':'')+'</div>'+
+  '<p class="muted">Notas sobre 10. Verde: has guardado la calificación, aunque esté en borrador. Amarillo y rojo: puntuación automática actual, aún no definitiva. Pulsa una celda para corregir y guardar.</p>'+
+  '<div class="cross-grade-wrap" tabindex="0" aria-label="Tabla de calificaciones por alumno y actividad"><table class="cross-grade-table"><thead><tr><th scope="col" class="cross-name">Alumno/a</th>'+
+  ACT.map((title,index)=>'<th scope="col" title="'+esc(title)+'">Act. '+String(index+1).padStart(2,'0')+'<small>'+esc(RA[index].replace(' ','.'))+'</small></th>').join('')+
+  '</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 
 function exportGradesPDF(allClass=false){
