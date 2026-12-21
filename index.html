@@ -1047,7 +1047,8 @@ async function publishAllCorrectedGrades(){
 }
 
 function gradingEvidence(studentId,index){
- const findPatient=code=>db.patients.find(p=>p.owner===studentId&&String(p.code||'').trim().toUpperCase().replace(/^P0+(?=\d)/,'P')===code);
+ const canonicalCode=value=>{const m=String(value||'').trim().toUpperCase().match(/^P\s*0*(\d{1,4})$/);return m?'P'+String(Number(m[1])).padStart(2,'0'):''};
+ const findPatient=code=>db.patients.find(p=>p.owner===studentId&&canonicalCode(p.code||String(p.notes||'').match(/\bP\s*0*\d{1,4}\b/i)?.[0])===canonicalCode(code));
  const byCodes=(key,codes)=>v=>codes.some(code=>v.patient===findPatient(code)?.id);
  const section=(name,key,filter)=>'<details open style="margin:9px 0;border:1px solid #dce7ea;border-radius:10px;padding:8px"><summary><b>'+esc(name)+'</b></summary><div style="max-height:300px;overflow:auto">'+pdfDataTable(key,studentId,name,filter)+'</div></details>';
  const codes=(key,arr)=>byCodes(key,arr);
@@ -1088,7 +1089,11 @@ function gradeForm(id,index,callback){
  const row=(r,i)=>'<div style="padding:10px 0;border-bottom:1px solid #e8eff2"><label for="manualPoint'+i+'">'+esc(r.label)+' · '+r.points+' puntos</label>'+
   '<p class="muted" style="margin:3px 0 7px">'+esc(r.evidence||'Comprobar el resultado')+'</p>'+
   '<input type="number" id="manualPoint'+i+'" data-manual="'+i+'" min="0" max="'+r.points+'" step="0.1" value="0" style="width:115px;display:inline-block"> <span class="muted">/ '+r.points+'</span></div>';
+ const verifiedHighlight=assessment.requirements.filter(r=>r.state==='ok'&&
+  (index===0?/P05|citas del lunes/i.test(r.label):/cita|informe|historia|documento|pago|factura|paciente/i.test(r.label))).map(r=>
+  '<p style="margin:5px 0"><b>✓ '+esc(r.label)+'</b> · '+r.points+' puntos · '+esc(r.evidence)+'</p>').join('');
  const body='<div class="notice"><b>'+esc(student.name)+' · Actividad '+(index+1)+'</b><p style="margin:4px 0">Puntos comprobados: <b>'+assessment.score+' / 10</b> · Puntos para revisión docente: <b>'+manual.reduce((a,r)=>a+r.points,0)+'</b>. La propuesta no es una nota oficial.</p></div>'+
+  (verifiedHighlight?'<div style="padding:10px;border:1px solid #c8e7d8;border-radius:9px"><b>Evidencias ya comprobadas</b>'+verifiedHighlight+'</div>':'')+
   '<h3>1. Criterios que tienes que revisar y puntuar</h3>'+
   (manual.length?manual.map(row).join(''):'<p class="muted">No hay criterios manuales.</p>')+
   (absent.length?'<details style="margin:12px 0"><summary><b>'+absent.length+' requisitos no detectados · revisar posibles falsos negativos</b></summary>'+
