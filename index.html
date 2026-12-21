@@ -51,7 +51,7 @@ html{-webkit-text-size-adjust:100%}button,input,select,textarea{touch-action:man
  .pdf-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
 </head><body><div id="app"></div><script>window.ILERNA_SEED={"cfg":{"aplicacion":"Clinica ILERNA","version_configuracion":"1.0","modo":"simulacion educativa","empresa":{"Nombre visible":"Clínica ILERNA Córdoba","Razón social":"Clínica ILERNA Formación Dental, S. L. (SIMULADA)","Identificador fiscal":"NIF-DEMO-ILERNA (no válido)","Domicilio":"Calle Formación Dental, 12 · 14000 Córdoba · España (dirección ficticia)","Teléfono":"600 000 000 (ficticio)","Correo":"administracion@clinica-ilerna.example","Web":"https://clinica-ilerna.example (dominio reservado)","IBAN":"ES00 0000 0000 0000 0000 0000 (no válido)","Serie de facturas":"SIM-2026- (numeración independiente por alumno)","Estado":"Clínica docente, no asistencial","Marca":"Logos aportados: iLERNA horizontal e iL isotipo"},"profesionales":[{"codigo":"PR01","nombre":"Dra. Laura Vega Ríos","funcion":"Odontología general y estética","gabinete":"G1","registro":"00001 ficticio"},{"codigo":"PR02","nombre":"Dr. Pablo Marín Solís","funcion":"Endodoncia y ortodoncia","gabinete":"G2","registro":"00002 ficticio"},{"codigo":"PR03","nombre":"Marta Cano Ruiz","funcion":"Higienista dental","gabinete":"G3","registro":"No indicado en dossier"}],"tratamientos":[{"codigo":"T01","nombre":"Primera visita y diagnóstico","duracion_min":30,"precio_eur":0,"iva_docente":"Exento","profesionales":"PR01 / PR02"},{"codigo":"T02","nombre":"Revisión periódica","duracion_min":20,"precio_eur":30,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T03","nombre":"Limpieza dental (profilaxis)","duracion_min":40,"precio_eur":55,"iva_docente":"Exento","profesionales":"PR03"},{"codigo":"T04","nombre":"Radiografía periapical","duracion_min":10,"precio_eur":10,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T05","nombre":"Ortopantomografía","duracion_min":15,"precio_eur":40,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T06","nombre":"Empaste (obturación)","duracion_min":45,"precio_eur":65,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T07","nombre":"Extracción simple","duracion_min":30,"precio_eur":60,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T08","nombre":"Endodoncia unirradicular","duracion_min":60,"precio_eur":200,"iva_docente":"Exento","profesionales":"PR02"},{"codigo":"T09","nombre":"Corona cerámica","duracion_min":60,"precio_eur":420,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T10","nombre":"Revisión de ortodoncia","duracion_min":20,"precio_eur":50,"iva_docente":"Exento","profesionales":"PR02"},{"codigo":"T11","nombre":"Blanqueamiento en clínica","duracion_min":60,"precio_eur":250,"iva_docente":"IVA 21% incluido (supuesto docente)","profesionales":"PR01"},{"codigo":"T12","nombre":"Férula de descarga","duracion_min":30,"precio_eur":180,"iva_docente":"Exento","profesionales":"PR01"},{"codigo":"T13","nombre":"Visita de urgencia","duracion_min":30,"precio_eur":45,"iva_docente":"Exento","profesionales":"Disponible"}],"mutuas":[{"codigo":"MU00","nombre":"Privado","descuento":0,"cubiertos":[]},{"codigo":"MU01","nombre":"Salud Plus","descuento":0.15,"cubiertos":["T01","T02","T04"],"limite_anual":{"T03":1}},{"codigo":"MU02","nombre":"Dental Cover","descuento":0.1,"cubiertos":["T01","T02","T04"]}],"motivos":["Primera visita","Tratamiento","Revision","Urgencia"],"formas_pago":["Efectivo","Tarjeta","Transferencia simulada","Bizum simulado","FinDental simulado"],"gabinetes":["G1","G2","G3"],"plantillas":["P01","P02","P03","P04","P05","P06","P07","P08","P09","P10","P11","P12","P13","P14","P15","P16","P17","P18","P19"],"aviso":"SIMULACIÓN EDUCATIVA · SIN VALIDEZ FISCAL NI ASISTENCIAL"},"students":[]};
 const S=window.ILERNA_SEED,cfg=S.cfg,students=S.students;const KEY='clinica_ilerna_v2_local';let db,me=null,page='inicio',week=null;const $=q=>document.querySelector(q),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>Number(n||0),money=n=>num(n).toLocaleString('es-ES',{style:'currency',currency:'EUR'}),fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString('es-ES'):'—',today=()=>new Date().toISOString().slice(0,10),uid=()=>globalThis.crypto?.randomUUID?.()||('id'+Date.now()+Math.random()),monday=s=>{let d=new Date(s+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10)},plus=(s,n)=>{let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)},euros=n=>Math.round(num(n)*100)/100;
 const ACT=['Mis pacientes y mi agenda','Cierre de semana: listados y resúmenes','Citación de pacientes','Factura sin errores','Modalidades de pago','Caja: cobros y cierre','Nuevos pacientes y protección de datos','Consultas de base de datos','Actualización y depuración','Copias de seguridad','Documentos clínicos','Registro en la historia clínica','Informes de tratamientos','Consentimiento informado','Conservación de productos','Recepción y colocación de pedidos'];const RA=['RA1 c','RA1 d','RA2 e','RA2 h','RA2 i','RA2 j','RA3 b','RA3 c','RA3 d','RA3 e','RA4 c','RA4 d','RA4 e','RA4 f','RA6 f','RA6 g'];
@@ -63,7 +63,72 @@ function save(what='',detail=''){
  cloudMarkDirty();
 }
 const profs=()=>db.settings.professionals,trts=()=>db.settings.treatments,tt=c=>trts().find(t=>t.codigo===c),pp=id=>db.patients.find(p=>p.id===id),uname=id=>(me?.role==='profesor'||id===me?.id)?(db.users.find(u=>u.id===id)?.name||id):'Otro usuario',owned=x=>me?.role==='profesor'||x?.owner===me?.id,docsName=()=>db.settings.company['Nombre visible']||'Clínica ILERNA Córdoba';
-function pbtn(txt,fn,cls='alt'){return `<button class="${cls} small" data-act="${fn}">${txt}</button>`}function field(key,title,value='',type='text',extra=''){return `<div><label>${esc(title)}</label><input id="f_${key}" type="${type}" value="${esc(value)}" ${extra}></div>`}function ta(key,title,value=''){return `<div class="full"><label>${esc(title)}</label><textarea id="f_${key}">${esc(value)}</textarea></div>`}function sel(key,title,options,value='',extra=''){return `<div><label>${esc(title)}</label><select id="f_${key}" ${extra}>${options.map(([v,n])=>`<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`}function val(k){return $('#f_'+k)?.value||''}function modal(title,body,submit,wide=false,button='Guardar'){let div=document.createElement('div');div.className='modalback';div.innerHTML=`<div class="modal ${wide?'wide':''}"><div class="modalhead"><h2>${esc(title)}</h2><button class="alt" data-close>✕ Cerrar</button></div><form id="modform">${body}<div class="actions"><button class="alt" type="button" data-close>Cancelar</button><button type="submit">${esc(button)}</button></div></form></div>`;document.body.appendChild(div);div.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>div.remove());div.querySelector('form').onsubmit=e=>{e.preventDefault();const success=submit();if(success!==false)div.remove()};return div}function openDoc(title,body){let div=document.createElement('div');div.className='modalback';div.innerHTML=`<div class="modal wide"><div class="modalhead no-print"><h2>${esc(title)}</h2><div class="actions"><button onclick="window.print()">Imprimir / Guardar PDF</button><button class="alt" data-close>Cerrar</button></div></div><div class="printdoc">${body}</div></div>`;document.body.appendChild(div);div.querySelector('[data-close]').onclick=()=>div.remove();return div}function dochead(title,subtitle=''){let c=db.settings.company;return `<div class="dochead"><div><img src="logo-horizontal.png" alt="ILERNA"><div style="font-size:12px">${esc(c['Razón social'])}<br>${esc(c.Domicilio)}<br>${esc(c['Identificador fiscal'])}</div></div><div class="right"><h2>${esc(title)}</h2><small>${esc(subtitle)}</small></div></div><div class="docstamp">SIMULACIÓN EDUCATIVA · SIN VALIDEZ FISCAL NI ASISTENCIAL</div>`}function infoTable(rows){return `<table>${rows.map(([a,b])=>`<tr><th style="width:37%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`}function header(name,sub='',action=''){return `<div class="page-head"><div><h1>${name}</h1><p>${sub}</p></div><div>${action}</div></div>`}function bind(id,fn){let e=$('#'+id);if(e)e.onclick=fn}function content(h){$('#content').innerHTML=h;}
+function pbtn(txt,fn,cls='alt'){return `<button class="${cls} small" data-act="${fn}">${txt}</button>`}function field(key,title,value='',type='text',extra=''){return `<div><label>${esc(title)}</label><input id="f_${key}" type="${type}" value="${esc(value)}" ${extra}></div>`}function ta(key,title,value=''){return `<div class="full"><label>${esc(title)}</label><textarea id="f_${key}">${esc(value)}</textarea></div>`}function sel(key,title,options,value='',extra=''){return `<div><label>${esc(title)}</label><select id="f_${key}" ${extra}>${options.map(([v,n])=>`<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(n)}</option>`).join('')}</select></div>`}function val(k){return $('#f_'+k)?.value||''}function modal(title,body,submit,wide=false,button='Guardar'){let div=document.createElement('div');div.className='modalback';div.innerHTML=`<div class="modal ${wide?'wide':''}"><div class="modalhead"><h2>${esc(title)}</h2><button class="alt" data-close>✕ Cerrar</button></div><form id="modform">${body}<div class="actions"><button class="alt" type="button" data-close>Cancelar</button><button type="submit">${esc(button)}</button></div></form></div>`;document.body.appendChild(div);div.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>div.remove());div.querySelector('form').onsubmit=e=>{e.preventDefault();const success=submit();if(success!==false)div.remove()};return div}
+function mobileDevice(){
+ const ua=navigator.userAgent||'';
+ return /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+}
+function reportAsText(html){
+ const root=document.createElement('div');root.innerHTML=html;
+ root.querySelectorAll('style,script,button,input').forEach(x=>x.remove());
+ root.querySelectorAll('tr').forEach(tr=>{
+  const cells=[...tr.querySelectorAll('th,td')].map(c=>c.textContent.trim().replace(/\s+/g,' '));
+  tr.replaceWith(document.createTextNode('\n'+cells.join(' | ')+'\n'));
+ });
+ root.querySelectorAll('h1,h2,h3,h4,p,li').forEach(el=>{
+  el.insertAdjacentText('beforebegin','\n');
+  el.insertAdjacentText('afterend','\n');
+ });
+ return root.textContent.replace(/\u00a0/g,' ').split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');
+}
+async function savePortableFile(file,filename,title,textFallback){
+ let blob=file instanceof Blob?file:new Blob([file],{type:'application/octet-stream'});
+ if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&typeof File==='function'){
+  try{
+   const target=new File([blob],filename,{type:blob.type});
+   if(navigator.canShare({files:[target]})){
+    await navigator.share({files:[target],title});
+    return 'shared';
+   }
+  }catch(err){
+   if(err?.name==='AbortError')return 'cancelled';
+   console.warn('Compartir no compatible',err);
+  }
+ }
+ if(typeof window.showSaveFilePicker==='function'){
+  try{
+   const ext=filename.slice(filename.lastIndexOf('.'));
+   const handle=await window.showSaveFilePicker({suggestedName:filename,types:[{description:'Archivo '+ext,accept:{[blob.type]:[ext]}}]});
+   const out=await handle.createWritable();await out.write(blob);await out.close();
+   return 'saved';
+  }catch(err){if(err?.name==='AbortError')return 'cancelled'}
+ }
+ // No usar enlaces Blob ni window.open en tablet: pueden reemplazar Clínica ILERNA.
+ showBackupInsideApp(filename.replace(/\.pdf$/i,'.txt'),textFallback||'',filename.endsWith('.pdf')?'txt':'json');
+ return 'fallback';
+}
+async function savePortablePdf(title,body,filename){
+ const text=title+'\nCLÍNICA ILERNA · DOCUMENTO EDUCATIVO\n'+reportAsText(body);
+ const JsPDF=window.jspdf?.jsPDF;
+ if(!JsPDF){
+  showBackupInsideApp(filename.replace(/\.pdf$/i,'.txt'),text,'txt');
+  alert('No se pudo cargar el generador de PDF. Se ha preparado una copia del informe en texto dentro de la clínica.');
+  return;
+ }
+ const pdf=new JsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+ pdf.setFont('helvetica','normal');
+ pdf.setFontSize(10);
+ const lines=pdf.splitTextToSize(text,180);
+ let y=18;
+ for(const line of lines){
+  if(y>281){pdf.addPage();y=18}
+  pdf.text(line||' ',15,y);y+=5;
+ }
+ const blob=pdf.output('blob');
+ await savePortableFile(blob,filename,title,text);
+}
+
+function openDoc(title,body){let div=document.createElement('div');div.className='modalback';div.innerHTML=`<div class="modal wide"><div class="modalhead no-print"><h2>${esc(title)}</h2><div class="actions"><button type="button" class="portablepdf">Guardar o compartir PDF</button><button type="button" class="alt printpdf">Imprimir desde ordenador</button><button class="alt" data-close>Cerrar</button></div></div><div class="printdoc">${body}</div></div>`;document.body.appendChild(div);div.querySelector('[data-close]').onclick=()=>div.remove();div.querySelector('.portablepdf').onclick=()=>savePortablePdf(title,body,'Clinica_ILERNA_informe_'+today()+'.pdf');div.querySelector('.printpdf').onclick=()=>window.print();return div}function dochead(title,subtitle=''){let c=db.settings.company;return `<div class="dochead"><div><img src="logo-horizontal.png" alt="ILERNA"><div style="font-size:12px">${esc(c['Razón social'])}<br>${esc(c.Domicilio)}<br>${esc(c['Identificador fiscal'])}</div></div><div class="right"><h2>${esc(title)}</h2><small>${esc(subtitle)}</small></div></div><div class="docstamp">SIMULACIÓN EDUCATIVA · SIN VALIDEZ FISCAL NI ASISTENCIAL</div>`}function infoTable(rows){return `<table>${rows.map(([a,b])=>`<tr><th style="width:37%">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`}function header(name,sub='',action=''){return `<div class="page-head"><div><h1>${name}</h1><p>${sub}</p></div><div>${action}</div></div>`}function bind(id,fn){let e=$('#'+id);if(e)e.onclick=fn}function content(h){$('#content').innerHTML=h;}
 function login(){
  const el=$('#app');el.innerHTML=`<div class="login-page"><div class="login-card"><img src="logo-horizontal.png" alt="ILERNA"><h1>Clínica ILERNA</h1><p>Simulador educativo en la nube</p><form id="loginform"><div class="field"><label>Usuario</label><input id="loginuser" autocomplete="username" required placeholder="Tu usuario asignado"></div><div class="field"><label>Contraseña</label><input id="loginpass" type="password" autocomplete="current-password" required></div><button id="loginbutton">Entrar en la clínica</button><p class="footnote">Utiliza las credenciales de Supabase que te ha facilitado el docente.</p></form><p id="loginerror" style="color:#a63b4b"></p></div></div>`;
  $('#loginform').onsubmit=async e=>{e.preventDefault();const button=$('#loginbutton');button.disabled=true;button.textContent='Conectando…';
@@ -1191,24 +1256,9 @@ function showBackupInsideApp(filename,contents,format){
  };
 }
 async function saveBackupOnMobile(filename,contents,mime){
- // Web Share con archivos en Android/iOS cuando el navegador lo permite; no abre URLs en la pestaña principal.
- try{
-  if(typeof File==='function'&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
-   const file=new File([contents],filename,{type:mime});
-   if(navigator.canShare({files:[file]})){
-    await navigator.share({files:[file],title:'Copia de Clínica ILERNA'});
-    return true;
-   }
-  }
- }catch(err){
-  if(err?.name==='AbortError')return false;
-  console.warn('Compartir archivo nativo no disponible',err);
- }
- // No abrir enlaces blob, iframes ni pestañas nuevas en móviles o tablets.
- showBackupInsideApp(filename,contents,mime==='application/json'?'json':'csv');
- return false;
+ const result=await savePortableFile(new Blob([contents],{type:mime}),filename,'Copia de Clínica ILERNA',contents);
+ return result==='shared'||result==='saved';
 }
-
 // Descarga individual de actividad 10. Solo datos del usuario y sin redireccionar ni cerrar sesión.
 async function exportStudentBackup(format='json'){
  if(!me||!cloudProfile)return;
@@ -1435,11 +1485,11 @@ function previewPDFActivity(userId,index,printNow=false){
  if(!u||(!me||me.role!=='profesor'&&userId!==me.id))return alert('No tienes acceso a esta entrega');
  document.querySelectorAll('.pdf-review-overlay,#pdfReport').forEach(x=>x.remove());
  let report=document.createElement('div');report.id='pdfReport';report.innerHTML=pdfReport(userId,index);document.body.appendChild(report);
- let overlay=document.createElement('div');overlay.className='pdf-review-overlay';overlay.innerHTML=`<div class="pdf-review-box"><header><div><strong>Actividad ${index+1} · ${esc(ACT[index])}</strong><small>${esc(u.name)} · Vista previa del PDF</small></div><div class="pdf-review-actions"><button id="pdfPrint">Exportar PDF</button><button class="alt" id="pdfClose">Cerrar</button></div></header><div class="pdf-review-body">${report.innerHTML}</div><div class="notice">Este PDF reproduce visualmente los registros guardados en la clínica (tablas, agenda y fichas), no una fotografía literal de cada pantalla. Al pulsar «Exportar PDF», el navegador abre la impresión: selecciona «Guardar como PDF» y entrega el archivo en Blackboard. Si falta información, vuelve a la actividad y complétala antes de exportar.</div></div>`;
+ let overlay=document.createElement('div');overlay.className='pdf-review-overlay';overlay.innerHTML=`<div class="pdf-review-box"><header><div><strong>Actividad ${index+1} · ${esc(ACT[index])}</strong><small>${esc(u.name)} · Vista previa del PDF</small></div><div class="pdf-review-actions"><button id="pdfPrint">Exportar PDF</button><button class="alt" id="pdfClose">Cerrar</button></div></header><div class="pdf-review-body">${report.innerHTML}</div><div class="notice">Este PDF reproduce visualmente los registros guardados en la clínica (tablas, agenda y fichas), no una fotografía literal de cada pantalla. En móviles y tablets se crea un PDF real para guardar o compartir sin abrir el diálogo de impresión; en ordenador se mantiene la impresión normal. Si falta información, vuelve a la actividad y complétala antes de exportar.</div></div>`;
  document.body.appendChild(overlay);
  const close=()=>{overlay.remove();report.remove()};
  overlay.querySelector('#pdfClose').onclick=close;
- overlay.querySelector('#pdfPrint').onclick=()=>{document.title='ILERNA_'+u.login+'_Actividad_'+String(index+1).padStart(2,'0');window.print()};
+ overlay.querySelector('#pdfPrint').onclick=()=>{const filename='ILERNA_'+u.login+'_Actividad_'+String(index+1).padStart(2,'0');if(mobileDevice())savePortablePdf('Actividad '+(index+1)+' · '+ACT[index],report.innerHTML,filename+'.pdf');else{document.title=filename;window.print()}};
  if(printNow){overlay.querySelector('#pdfPrint').focus();overlay.querySelector('.notice').textContent='Pulsa el botón azul «Exportar PDF» y selecciona «Guardar como PDF» en la ventana de impresión. Puedes revisar primero las evidencias mostradas.'}
 }
 
