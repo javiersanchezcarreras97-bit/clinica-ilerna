@@ -1094,8 +1094,60 @@ function editProfessionalSchedule(code){
 }
 
 
+
+// Descarga aislada de la página principal. El selector nativo se usa cuando existe;
+// el método alternativo dirige cualquier apertura del archivo a un iframe oculto.
+async function saveBackupWithoutNavigation(filename,contents,mime){
+ const blob=new Blob([mime==='application/json'?'':'\ufeff',contents],{type:mime+';charset=utf-8'});
+ // Mostrar el diálogo directamente desde el clic mantiene la activación del usuario.
+ if(typeof window.showSaveFilePicker==='function'){
+  try{
+   const extension=mime==='application/json'?'.json':'.csv';
+   const handle=await window.showSaveFilePicker({
+    suggestedName:filename,
+    types:[{description:mime==='application/json'?'Copia de seguridad JSON':'Copia de seguridad CSV',
+     accept:{[mime]:[extension]}}]
+   });
+   const writable=await handle.createWritable();
+   await writable.write(blob);
+   await writable.close();
+   return true;
+  }catch(err){
+   if(err?.name==='AbortError')return false;
+   // Si el selector existe pero está bloqueado, continuar con la descarga aislada.
+   console.warn('Guardado nativo no disponible',err);
+  }
+ }
+ let frame,anchor,url;
+ try{
+  frame=document.createElement('iframe');
+  frame.setAttribute('sandbox','allow-downloads');
+  frame.setAttribute('title','Descarga local sin navegación');
+  frame.style.cssText='position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none';
+  frame.name='ilerna-backup-download-'+Date.now();
+  document.body.appendChild(frame);
+  url=URL.createObjectURL(blob);
+  anchor=document.createElement('a');
+  anchor.href=url;
+  anchor.download=filename;
+  anchor.target=frame.name;
+  anchor.rel='noopener';
+  anchor.style.display='none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  // Mantener iframe y URL durante la descarga para no invalidar recursos anticipadamente.
+  setTimeout(()=>{anchor.remove();frame.remove();URL.revokeObjectURL(url)},90000);
+  return true;
+ }catch(err){
+  if(anchor)anchor.remove();if(frame)frame.remove();if(url)URL.revokeObjectURL(url);
+  console.error('Error al descargar copia sin navegación',err);
+  alert('No se pudo iniciar la descarga. Prueba otro navegador o consulta al profesor.');
+  return false;
+ }
+}
+
 // Descarga individual de actividad 10. Solo datos del usuario y sin redireccionar ni cerrar sesión.
-function exportStudentBackup(format='json'){
+async function exportStudentBackup(format='json'){
  if(!me||!cloudProfile)return;
  const status=document.querySelector('#backup-status');
  try{
@@ -1116,10 +1168,14 @@ function exportStudentBackup(format='json'){
    filename='Clinica_ILERNA_copia_'+me.id+'_'+today()+'.json';
    body=JSON.stringify(snapshot,null,2);mime='application/json';
   }
-  if(!download(filename,body,mime))return;
+  // Guardar primero el archivo fuera de la navegación principal. No registrar evidencia si se cancela.
+  const saved=await saveBackupWithoutNavigation(filename,body,mime);
+  if(!saved)return;
+  // La sesión puede haberse cerrado durante un diálogo del sistema: evitar escribir en otra cuenta.
+  if(!me||!cloudProfile)return;
   db.backupLogs.push({id:uid(),date:today(),user:me.id,format,filename});
   save('Exportar datos','Copia '+format.toUpperCase()+' de actividad 10');
-  if(status)status.textContent='Archivo '+filename+' preparado para descarga. Comprueba en Descargas que se ha guardado y ábrelo antes de pulsar «He comprobado el archivo descargado». No necesitas cerrar la plataforma.';
+  if(status)status.textContent='Descarga solicitada: '+filename+'. Comprueba que se ha guardado en tu dispositivo y ábrelo antes de confirmar la actividad. La aplicación debe permanecer abierta.';
  }catch(err){
   console.error('Error creando copia educativa',err);
   if(status)status.textContent='No se ha podido crear la copia. Prueba CSV o consulta al profesor.';
