@@ -753,7 +753,7 @@ function evaluatePractice(studentId,index){
   break;
  }
  case 9:{
-  add('Descarga de copia JSON registrada',4,backups.length>0,backups.length+' registros de copia');
+  add('Descarga de copia de seguridad registrada (JSON o CSV)',4,backups.length>0,backups.length+' registros de copia');
   add('Confirmación de archivo localizado y abierto',4,backups.some(v=>v.verified===true),backups.filter(v=>v.verified===true).length+' confirmaciones');
   review('Inspección real del contenido de la copia de seguridad',2,'La confirmación es una declaración del alumno; no se puede comprobar que abrió el archivo.');
   break;
