@@ -748,8 +748,8 @@ function evaluatePractice(studentId,index){
    add('P05 con cita el miércoles',2,forPatient(appointments,'P05').some(a=>a.date===plus(user.start,2)&&a.status!=='Anulada'),
     'Miércoles: '+fmt(plus(user.start,2)));
   }
-  const mondaySix=monday.filter(a=>a.status!=='Anulada');
-  const assigned=mondaySix.filter(a=>hasValue(a.prof)&&hasValue(a.time));
+  // La cita anulada también formaba parte de la agenda del lunes y debe contarse.
+  const assigned=monday.filter(a=>hasValue(a.prof)&&hasValue(a.time));
   add('Profesionales y horas identificados en seis citas del lunes',1,assigned.length>=6,assigned.length+' citas con profesional y hora');
   review('Comprobar el orden real de anulación y traslado',1,'Las dos citas ya están comprobadas automáticamente. El historial antiguo no vincula todas las modificaciones a un paciente.');
 
