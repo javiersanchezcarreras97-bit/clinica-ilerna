@@ -1158,13 +1158,22 @@ function showBackupInsideApp(filename,contents,format){
   '<p>Tu navegador no permite compartir archivos directamente. Para no salir de Clínica ILERNA, copia este contenido y guárdalo en una aplicación de archivos o notas con el nombre indicado. La copia contiene datos ficticios de tus prácticas.</p>'+
   '<p><strong id="backup-android-filename"></strong></p>'+
   '<textarea id="backup-android-text" readonly spellcheck="false" aria-label="Contenido completo de la copia" style="width:100%;height:220px;max-height:38vh;font:12px monospace"></textarea>'+
-  '<div class="actions"><button type="button" id="backup-android-copy">Copiar contenido</button><button type="button" class="alt" data-close>Cerrar</button></div>'+
+  '<div class="actions"><button type="button" id="backup-android-copy">Copiar contenido</button><button type="button" id="backup-android-saved" class="alt">Ya he guardado la copia</button><button type="button" class="alt" data-close>Cerrar</button></div>'+
   '<p id="backup-android-feedback" role="status">No se registrará la descarga hasta que confirmes que has guardado la copia.</p></div>';
  document.body.appendChild(overlay);
  overlay.querySelector('#backup-android-filename').textContent=filename;
  const input=overlay.querySelector('#backup-android-text');
  input.value=contents;
  overlay.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>overlay.remove());
+ overlay.querySelector('#backup-android-saved').onclick=()=>{
+  if(!me||!cloudProfile)return;
+  if(!confirm('¿Has pegado el contenido y guardado la copia en otra aplicación de tu tablet? Confirma solo si existe una copia guardada.'))return;
+  db.backupLogs.push({id:uid(),date:today(),user:me.id,format:format+'-manual',filename});
+  save('Exportar datos','Copia guardada manualmente en Android para actividad 10');
+  const status=document.querySelector('#backup-status');
+  if(status)status.textContent='Copia declarada como guardada. Ábrela y pulsa «He comprobado el archivo descargado» únicamente después de verificarla.';
+  overlay.querySelector('#backup-android-feedback').textContent='Copia guardada registrada como evidencia. Comprueba el archivo antes de confirmar la verificación.';
+ };
  overlay.querySelector('#backup-android-copy').onclick=async()=>{
   let copied=false;
   try{
