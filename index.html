@@ -1046,6 +1046,35 @@ async function publishAllCorrectedGrades(){
  finally{button.disabled=false}
 }
 
+function gradingEvidence(studentId,index){
+ const findPatient=code=>db.patients.find(p=>p.owner===studentId&&String(p.code||'').trim().toUpperCase().replace(/^P0+(?=\d)/,'P')===code);
+ const byCodes=(key,codes)=>v=>codes.some(code=>v.patient===findPatient(code)?.id);
+ const section=(name,key,filter)=>'<details open style="margin:9px 0;border:1px solid #dce7ea;border-radius:10px;padding:8px"><summary><b>'+esc(name)+'</b></summary><div style="max-height:300px;overflow:auto">'+pdfDataTable(key,studentId,name,filter)+'</div></details>';
+ const codes=(key,arr)=>byCodes(key,arr);
+ switch(index){
+ case 0:
+  return section('Citas P05: anulación y traslado','appointments',codes('appointments',['P05']))+
+   section('Historial de modificaciones de citas','logs',v=>/cita/i.test([v.what,v.detail].join(' ')))+
+   section('Ficha P05','patients',v=>v.id===findPatient('P05')?.id);
+ case 1:return section('Citas y estados de la semana','appointments',v=>{const u=db.users.find(p=>p.id===studentId);return v.date>=u.start&&v.date<=u.end})+section('Registro de actividad','logs',v=>/cita|informe|lista/i.test([v.what,v.detail].join(' ')));
+ case 2:return section('Solicitudes de citación','appointments',codes('appointments',['P14','P05','P07','P02','P06']));
+ case 3:return section('Facturas emitidas','invoices',codes('invoices',['P08','P05','P04']));
+ case 4:return section('Presupuestos y condiciones','budgets',codes('budgets',['P04']));
+ case 5:return section('Cobros y cambio','payments',null);
+ case 6:return section('Pacientes y protección de datos','patients',v=>['P03','P09','P10','P11','P12','P13'].some(code=>v.id===findPatient(code)?.id));
+ case 7:return section('Fichas y filtros de compañías','patients',null)+section('Agenda','appointments',null)+section('Cobros','payments',null);
+ case 8:return section('Pacientes editados','patients',v=>['P02','P05','P07'].some(code=>v.id===findPatient(code)?.id))+section('Ortodoncia P07','appointments',codes('appointments',['P07']));
+ case 9:return section('Copias y verificación','backupLogs',null);
+ case 10:return section('Documentación clínica','documents',null);
+ case 11:return section('Historia clínica P01/P04/P08','histories',codes('histories',['P01','P04','P08']))+section('Documentos clínicos relacionados','documents',codes('documents',['P01','P04','P08']))+section('Alerta P09','patients',v=>v.id===findPatient('P09')?.id);
+ case 12:return section('Informes de tratamiento','documents',v=>/informe/i.test(String(v.type||'')))+section('Tratamientos citados','appointments',codes('appointments',['P02','P04','P06']));
+ case 13:return section('Consentimientos y revocaciones','documents',v=>/consentimiento|revocaci[oó]n|privacidad/i.test(String(v.type||'')))+section('Ficha privacidad P12','patients',v=>v.id===findPatient('P12')?.id);
+ case 14:return section('Inventario y conservación','products',null)+section('Temperaturas','temperatures',null)+section('Incidencias','movements',null);
+ case 15:return section('Entradas, salidas y FEFO','movements',null)+section('Ubicaciones y stock','products',null);
+ default:return '';
+ }
+}
+
 function gradeForm(id,index,callback){
  if(me.role!=='profesor')return;
  if(!gradesFeatureReady){alert('Primero debes ejecutar supabase_calificaciones.sql en Supabase → SQL Editor. No se ha modificado ninguna calificación. '+gradesSetupError);return}
